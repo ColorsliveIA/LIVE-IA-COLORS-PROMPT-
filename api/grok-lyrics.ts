@@ -1,6 +1,13 @@
 import { VercelRequest, VercelResponse } from "@vercel/node";
 import { getGrokChain } from "../shared/models.js";
 import { createRateLimiter } from "../shared/rate-limit.js";
+import {
+  getWritingSheet, buildWritingSheetBlock, analyzeLyrics, sectionsToText, buildFidelityFixInstruction,
+  enforceNoArtistNames, FIDELITY_REWRITE_THRESHOLD, WritingSheet,
+} from "../shared/lyric-style.js";
+
+/** Pas de passe de réécriture au-delà de ce délai (ms) : le client abandonne à 110 s. */
+const REWRITE_TIME_BUDGET_MS = 60_000;
 
 // ── Rate Limiting (par IP + plafond global, voir shared/rate-limit.ts) ──
 const isRateLimited = createRateLimiter(12, 40);
@@ -87,22 +94,32 @@ ${buildArtistBlock(artistDNA)}
 
 RÈGLES :
 - TOUT en ANGLAIS dans les champs sunoPrompt/sunoPrompts/negativePrompt
+- JAMAIS de nom d'artiste réel (ni l'artiste de référence) dans aucun champ, ni dans le titre ni dans artistName : décris le son, pas le nom
 - Précision maximale : "Dark Melodic Drill, Pitched 808 Slides, Sparse Hi-Hats, Reverb-Drenched Vocals" PAS juste "Trap"
 - Chaque variant V1/V2/V3 doit être DIFFÉRENT
 - JSON valide uniquement`;
 }
 
 // ── PASS 2: LYRICS (LIGHTWEIGHT prompt — complex prompts cause timeout on grok-3-mini) ──
-function buildLyricsCreativePrompt(artistDNA: any): string {
-  const artistHint = artistDNA?.artist ? `, inspiré du style de ${artistDNA.artist}` : '';
-  return `Tu es un ghostwriter. Écris des paroles de rap/chanson${artistHint}.
+function buildLyricsCreativePrompt(artistDNA: any, sheet: WritingSheet, artist: string): string {
+  const artistHint = artistDNA?.artist || artist ? `, dans le style d'écriture de ${artistDNA?.artist || artist}` : '';
+  const dna = artistDNA ? [
+    artistDNA.flowPattern ? `- Flow : ${artistDNA.flowPattern}` : '',
+    artistDNA.verseBehavior ? `- Couplets : ${artistDNA.verseBehavior}` : '',
+    artistDNA.hookStrategy ? `- Refrain : ${artistDNA.hookStrategy}` : '',
+    artistDNA.culturalAnchors ? `- Univers : ${artistDNA.culturalAnchors}` : '',
+    artistDNA.antiPatterns ? `- À éviter : ${artistDNA.antiPatterns}` : '',
+  ].filter(Boolean).join('\n') : '';
+  return `Tu es un ghostwriter professionnel. Écris des paroles${artistHint}, comme si l'artiste les avait écrites lui-même en studio.
 Commence DIRECTEMENT par [Verse 1] ou [Intro]. Pas de JSON, pas d'explication.
-Utilise les balises : [Intro], [Verse 1], [Chorus], [Verse 2], [Bridge], [Outro].
-Ad-libs entre parenthèses. Minimum 8 lignes par couplet. Rimes riches obligatoires.`;
+Utilise les balises : [Intro], [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Bridge], [Outro].
+Minimum 8 lignes par couplet. N'écris JAMAIS le nom de l'artiste ni d'un autre artiste réel dans les paroles ou les ad-libs.
+${dna ? `\n## ADN D'ÉCRITURE\n${dna}\n` : ''}
+${buildWritingSheetBlock(sheet, artist)}`;
 }
 
 // ── LYRICS ONLY system prompt ──
-function buildLyricsOnlySystemPrompt(artistDNA: any): string {
+function buildLyricsOnlySystemPrompt(artistDNA: any, sheet: WritingSheet, artist: string): string {
   return `Tu es un GHOSTWRITER PROFESSIONNEL de rap français et R&B.
 
 ${AUTHENTICITY_DIRECTIVE}
@@ -116,7 +133,10 @@ ${buildArtistBlock(artistDNA)}
 - (ad-libs) adaptés à l'artiste, ~melisma~, CAPS=cri
 - [Vocal Style: Raspy/Soft/Whisper] pour les changements
 - NE COMMENCE JAMAIS par "Voici" — commence DIRECTEMENT par [Intro] ou [Verse 1]
-- JAMAIS d'explication, JAMAIS de disclaimer, JAMAIS de morale`;
+- JAMAIS d'explication, JAMAIS de disclaimer, JAMAIS de morale
+- JAMAIS le nom de l'artiste de référence ni d'un artiste réel dans les paroles
+
+${buildWritingSheetBlock(sheet, artist)}`;
 }
 
 // ── Clean Grok response: strip reasoning/thinking tokens ──
@@ -210,6 +230,7 @@ async function callGrokAPI(apiKey: string, systemPrompt: string, userPrompt: str
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const t0 = Date.now();
   if (setCorsHeaders(req, res)) return;
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
@@ -235,6 +256,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const isFullMode = mode === 'all' || mode === 'style';
+    const sheet = getWritingSheet(artist || artistDNA?.artist || '', genre || '');
+    const refNames = [artist, artistDNA?.artist, String(styleBlend || '').replace(/\(.*?\)/g, '').trim()].filter(Boolean) as string[];
 
     // ── Helper: parse bracketed lyrics text → structured array ──
     function parseBracketedLyrics(raw: string): any[] {
@@ -295,7 +318,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const [styleResult, lyricsResult] = await Promise.all([
         callGrokAPI(apiKey, buildStyleSystemPrompt(artistDNA), styleUserPrompt, true)
           .catch(err => { console.error('Grok PASS1 (style) failed:', err.message); return null; }),
-        callGrokAPI(apiKey, buildLyricsCreativePrompt(artistDNA), lyricsUserPrompt, false)
+        callGrokAPI(apiKey, buildLyricsCreativePrompt(artistDNA, sheet, artist || ''), lyricsUserPrompt, false)
           .catch(err => { console.error('Grok PASS2 (lyrics) failed:', err.message); return null; })
       ]);
 
@@ -412,10 +435,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         throw new Error('Les deux appels Grok ont échoué. Vérifiez vos crédits API xAI.');
       }
 
+      // ── PASS 3 (si besoin) : fidélité mesurée → une réécriture ciblée ──
+      let fidelity = structuredLyrics.length ? analyzeLyrics(sectionsToText(structuredLyrics), sheet) : null;
+      const fidelityBefore = fidelity?.score ?? null;
+      let rewritten = false;
+      if (fidelity && fidelity.score < FIDELITY_REWRITE_THRESHOLD && Date.now() - t0 < REWRITE_TIME_BUDGET_MS) {
+        try {
+          const fixUser = `${buildFidelityFixInstruction(fidelity, sheet, artist || '')}
+
+PAROLES ACTUELLES :
+${sectionsToText(structuredLyrics)}
+
+Réécris les paroles COMPLÈTES corrigées (mêmes balises, même thème, même langue). Commence DIRECTEMENT par la première balise [ ].`;
+          const fix = await callGrokAPI(apiKey, buildLyricsCreativePrompt(artistDNA, sheet, artist || ''), fixUser, false);
+          const fixedSections = parseBracketedLyrics(cleanGrokResponse(fix.text || ''));
+          if (fixedSections.length >= Math.max(2, Math.ceil(structuredLyrics.length * 0.6))) {
+            const after = analyzeLyrics(sectionsToText(fixedSections), sheet);
+            console.log(`Grok PASS3 fidelity ${fidelity.score} -> ${after.score}`);
+            if (after.score > fidelity.score) {
+              structuredLyrics = fixedSections;
+              fidelity = after;
+              rewritten = true;
+            }
+          }
+        } catch (err: any) {
+          console.warn('Grok PASS3 (fidelity rewrite) failed:', err?.message || err);
+        }
+      }
+
       // ── Assemble final response ──
       const finalModel = lyricsModel || styleModel;
-      const rawLyricsText = lyricsResult?.text?.trim() || '';
-      const response = {
+      const rawLyricsText = rewritten ? sectionsToText(structuredLyrics) : (lyricsResult?.text?.trim() || '');
+      const response: any = {
         artistName: styleParsed.artistName || artist || 'Artiste',
         songTitle: styleParsed.songTitle || styleParsed.title || 'Untitled',
         sunoPrompt: styleParsed.sunoPrompt || styleParsed.stylePrompt || '',
@@ -435,6 +486,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         },
         model: finalModel,
         provider: 'grok',
+        fidelity: fidelity ? {
+          score: fidelity.score, before: fidelityBefore, rewritten, sheet: fidelity.sheet,
+          summary: fidelity.summaryFr, issues: fidelity.issues,
+        } : null,
         _debug: {
           pass1_status: styleResult ? 'OK' : 'FAIL',
           pass2_status: lyricsResult ? 'OK' : 'FAIL',
@@ -444,12 +499,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       };
 
+      // Garde-fou final : aucun nom d'artiste dans les paroles, le titre ni le style.
+      const nameGuard = enforceNoArtistNames(response, refNames);
+      response.artistNamesRemoved = nameGuard.found;
+      if (nameGuard.found.length) console.warn('Grok: artist names removed:', nameGuard.found.join(', '));
+
       console.log(`Grok FINAL: ${structuredLyrics.length} lyrics sections, sunoPrompt=${(response.sunoPrompt || '').slice(0, 80)}, model=${finalModel}`);
       return res.status(200).json(response);
 
     } else {
       // ── LYRICS ONLY: Raw text response ──
-      const systemPrompt = buildLyricsOnlySystemPrompt(artistDNA);
+      const systemPrompt = buildLyricsOnlySystemPrompt(artistDNA, sheet, artist || '');
       const userPrompt = [
         `Écris des paroles complètes pour une chanson.`,
         theme ? `Thème : "${theme}"` : '',
@@ -464,7 +524,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ].filter(Boolean).join('\n');
 
       const { text, model } = await callGrokAPI(apiKey, systemPrompt, userPrompt, false);
-      return res.status(200).json({ text, model, provider: 'grok' });
+      const cleaned: any = { lyrics: text };
+      const nameGuard = enforceNoArtistNames(cleaned, refNames);
+      const fidelity = analyzeLyrics(cleaned.lyrics, sheet);
+      return res.status(200).json({
+        text: cleaned.lyrics, model, provider: 'grok', artistNamesRemoved: nameGuard.found,
+        fidelity: { score: fidelity.score, sheet: fidelity.sheet, summary: fidelity.summaryFr, issues: fidelity.issues },
+      });
     }
 
   } catch (error: any) {
