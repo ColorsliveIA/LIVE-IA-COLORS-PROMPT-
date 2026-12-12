@@ -231,14 +231,15 @@ export function buildWritingSheetBlock(sheet: WritingSheet, artist: string): str
   const rap = RAP_SHEETS.includes(sheet.id);
   const craft = [
     sheet.minAdlibsPerSection > 0
-      ? `AD-LIBS: at least ${sheet.minAdlibsPerSection} ad-lib(s) in parentheses per section, in the artist's own manner (echo of the last word, signature shout, breath, laugh, "(yeah)", "(eh)", "(skrrt)" only if it fits). Place them at line ends, never mid-word.`
+      ? `AD-LIBS: at least ${sheet.minAdlibsPerSection} ad-lib(s) in parentheses per section and at most 1 every 2 lines, in the artist's own manner (echo of the last word, signature shout, breath, laugh, "(yeah)", "(eh)", "(skrrt)" only if it fits). Vary them, no comma before the parenthesis, never on every line.`
       : 'AD-LIBS: optional, short vocal chops only.',
     sheet.minRhymeRate > 0
-      ? `RHYMES: at least ${Math.round(sheet.minRhymeRate * 100)}% of verse lines rhyme with a neighbour line; at least ${Math.round(sheet.minMultiRate * 100)}% are MULTISYLLABIC rhymes (the last 2+ vowel sounds match, e.g. "j'ai pas d'regrets / j'ai pas d'reflet").${sheet.id === 'rnb-direct' || sheet.id === 'soul-intimate' || sheet.id === 'rai' || sheet.id === 'pop-hook' ? ' Keep the words simple: rich rhymes with everyday vocabulary.' : ' Add internal rhymes inside bars.'}`
+      ? `RHYMES: write rhymed couplets (AABB) or ABAB: the last vowel sound of each bar must match its pair. At least ${Math.round(sheet.minRhymeRate * 100)}% of verse lines rhyme with a neighbour line; at least ${Math.round(sheet.minMultiRate * 100)}% are MULTISYLLABIC rhymes (the last 2+ vowel sounds match, e.g. "j'ai pas d'regrets / j'ai pas d'reflet").${sheet.id === 'rnb-direct' || sheet.id === 'soul-intimate' || sheet.id === 'rai' || sheet.id === 'pop-hook' ? ' Keep the words simple: rich rhymes with everyday vocabulary.' : ' Add internal rhymes inside bars.'}`
       : '',
     rap
       ? 'PUNCHLINES: at least 1 punchline every 4 bars: a line that lands a twist, a double meaning, a brutal comparison or a cold fact at the end of the bar. Quotable, never a cliché.'
       : 'HOOK LINES: each section ends on a line that lands (a twist, a confession, a simple truth), never on filler.',
+    'LABELS: never write craft labels in the lyrics ("Punchline:", "Hook:", "Rime:"…): the punchline IS the line itself.',
     'NAMES: never write the name of the reference artist or of any real artist, label or song in the lyrics, title or artist name.',
   ].filter(Boolean);
   return `# ARTIST WRITING SHEET — reference style: ${sheet.label}
@@ -471,9 +472,9 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
   const rhymeRate = verseCount ? rhymed / verseCount : 0;
   const multiRate = verseCount ? multi / verseCount : 0;
 
-  // Score pondéré : longueur 30, refrain 20, littéraire 15, rimes 15, ad-libs 10, argot 10.
+  // Score pondéré : longueur 25, rimes 25, refrain 20, littéraire 15, ad-libs 10, argot 10.
   const parts: Array<[number, number]> = [];
-  parts.push([30, Math.min(1, inRange / sheet.minLinesInRange)]);
+  parts.push([25, Math.min(1, inRange / sheet.minLinesInRange)]);
   if (chorusRep !== null) {
     const repOk = Math.min(1, chorusRep / Math.max(0.01, sheet.chorusRepetition));
     const lenOk = chorusMax <= sheet.chorusMaxLines ? 1 : Math.max(0, 1 - (chorusMax - sheet.chorusMaxLines) / sheet.chorusMaxLines);
@@ -484,9 +485,14 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
   if (sheet.minRhymeRate > 0) {
     const r = Math.min(1, rhymeRate / sheet.minRhymeRate);
     const m = sheet.minMultiRate > 0 ? Math.min(1, multiRate / sheet.minMultiRate) : 1;
-    parts.push([15, r * 0.5 + m * 0.5]);
+    parts.push([25, r * 0.5 + m * 0.5]);
   }
-  if (sheet.minAdlibsPerSection > 0) parts.push([10, Math.min(1, adlibsPerSection / sheet.minAdlibsPerSection)]);
+  const totalAdlibs = sections.reduce((a, s) => a + s.adlibs, 0);
+  const adlibPerLine = all.length ? totalAdlibs / all.length : 0;
+  if (sheet.minAdlibsPerSection > 0) {
+    const enough = Math.min(1, adlibsPerSection / sheet.minAdlibsPerSection);
+    parts.push([10, adlibPerLine > 0.7 ? enough * 0.5 : enough]); // ad-lib sur presque chaque ligne = mécanique
+  }
   parts.push([15, literaryPer100 <= sheet.maxLiteraryPer100 ? 1 : Math.max(0, 1 - (literaryPer100 - sheet.maxLiteraryPer100) / 8)]);
   if (streetRate !== null) parts.push([10, Math.min(1, streetRate / sheet.minStreetRate)]);
   const weight = parts.reduce((a, [w]) => a + w, 0);
@@ -507,6 +513,7 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
   if (streetRate !== null && streetRate < sheet.minStreetRate) issues.push(`Only ${Math.round(streetRate * 100)}% of verse lines carry street vocabulary (target ≥${Math.round(sheet.minStreetRate * 100)}%): use the artist's everyday slang naturally.`);
 
   if (sheet.minAdlibsPerSection > 0 && adlibsPerSection < sheet.minAdlibsPerSection) issues.push(`Only ${adlibsPerSection.toFixed(1)} ad-lib(s) per section (target ≥${sheet.minAdlibsPerSection}): add ad-libs in parentheses at line ends, in the artist's manner.`);
+  if (sheet.minAdlibsPerSection > 0 && adlibPerLine > 0.7) issues.push(`Ad-libs on ${Math.round(adlibPerLine * 100)}% of lines: it sounds mechanical. Keep at most 1 ad-lib every 2 lines, varied, only where the voice breathes.`);
   if (sheet.minRhymeRate > 0 && rhymeRate < sheet.minRhymeRate) issues.push(`Only ${Math.round(rhymeRate * 100)}% of verse lines rhyme with a neighbour (target ≥${Math.round(sheet.minRhymeRate * 100)}%): rework line endings so they rhyme.`);
   if (sheet.minMultiRate > 0 && multiRate < sheet.minMultiRate) issues.push(`Only ${Math.round(multiRate * 100)}% multisyllabic rhymes (target ≥${Math.round(sheet.minMultiRate * 100)}%): match the last 2-3 vowel sounds of paired lines.`);
 
@@ -530,7 +537,7 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
 }
 
 /** Seuil sous lequel une passe de réécriture est demandée. */
-export const FIDELITY_REWRITE_THRESHOLD = 75;
+export const FIDELITY_REWRITE_THRESHOLD = 80;
 
 export function buildFidelityFixInstruction(report: FidelityReport, sheet: WritingSheet, artist: string): string {
   return `[STYLE FIDELITY FIX — measured score ${report.score}/100 for "${artist}"]
@@ -597,6 +604,12 @@ export function stripNamesFromStyle(text: string, names: string[]): string {
     .trim();
 }
 
+/** Retire les étiquettes d'écriture que le modèle recopie parfois (« Punchline froide : … »). */
+export function stripCraftLabels(text: string): string {
+  if (!text) return text;
+  return text.replace(/^([ \t]*)(punch(?:line)?|hook|ad-?lib|rime|refrain|multisyllabique)s?\b[^:\n]{0,25}:\s*/gimu, '$1');
+}
+
 /** Retire des paroles les noms demandés (artiste de référence + 2e artiste). */
 export function stripNamesFromLyrics(text: string, names: string[]): string {
   if (!text) return text;
@@ -632,7 +645,7 @@ export function enforceNoArtistNames(out: any, refNames: string[]): NameGuardRes
   const lyr = (v: any) => {
     if (typeof v !== 'string') return v;
     findArtistNames(v, lyricNames).forEach(n => found.add(n));
-    return stripNamesFromLyrics(v, lyricNames);
+    return stripCraftLabels(stripNamesFromLyrics(v, lyricNames));
   };
   if (!out || typeof out !== 'object') return { found: [] };
   for (const k of ['sunoPrompt', 'negativePrompt', 'weirdnessGuidance']) if (k in out) out[k] = style(out[k]);
