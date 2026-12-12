@@ -121,6 +121,7 @@ RÈGLES :
 - Ad-libs entre parenthèses dans la manière de l'artiste, ~melisma~ pour les notes tenues, MAJUSCULES = cri
 - ZÉRO ligne vide entre les vers d'une même section
 - JAMAIS de vrais noms d'artistes/marques dans les paroles, JAMAIS le nom de l'artiste de référence
+- JAMAIS de vocabulaire du prompt chanté (BPM, baritone, ad-libs, « X style »)
 - En cas de conflit, la FICHE D'ÉCRITURE ci-dessus fixe la longueur des lignes, le registre et le refrain ; les règles anti-IA fixent la qualité (punchlines, rimes riches et multisyllabiques, images concrètes)`;
 }
 
@@ -141,6 +142,7 @@ ${buildArtistBlock(artistDNA)}
 - NE COMMENCE JAMAIS par "Voici" — commence DIRECTEMENT par [Intro] ou [Verse 1]
 - JAMAIS d'explication, JAMAIS de disclaimer, JAMAIS de morale
 - JAMAIS le nom de l'artiste de référence ni d'un artiste réel dans les paroles
+- JAMAIS de vocabulaire du prompt chanté (BPM, baritone, ad-libs, « X style ») : les ad-libs sont des sons ou des mots courts
 
 ${buildWritingSheetBlock(sheet, artist)}`;
 }

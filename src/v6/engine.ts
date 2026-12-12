@@ -6,7 +6,7 @@ import { generateMusicContext } from '../services/gemini';
 import { generateGrokFull } from '../services/grok-lyrics';
 import { getArtistSunoSettings } from '../services/sonic-dna';
 import { MUSIC_ARTISTS } from '../constants';
-import { SUNO_V6_RECOMMENDED } from '../../shared/suno-v6';
+import { SUNO_V6_RECOMMENDED, stripLeadingSectionTag, moveStyleNegations, cleanExclude, addColdOpen, COLD_OPEN } from '../../shared/suno-v6';
 import { parseBpmRange, alignBpm } from '../../shared/bpm';
 
 export type Engine = 'gemini' | 'grok';
@@ -32,9 +32,10 @@ export interface Advanced {
   intensity: number;         // 0-100
   secondArtist: string;      // '' = aucun
   extraExclude: string;      // ajouté au champ Exclude
+  coldOpen: boolean;         // voix dès la 1re mesure, pas d'intro longue
 }
 
-export const DEFAULT_ADVANCED: Advanced = { energy: 60, intensity: 60, secondArtist: '', extraExclude: '' };
+export const DEFAULT_ADVANCED: Advanced = { energy: 60, intensity: 60, secondArtist: '', extraExclude: '', coldOpen: true };
 
 export interface Section { id: string; type: string; text: string; }
 
@@ -104,9 +105,22 @@ export async function generateSong(input: GenerateInput): Promise<SongResult> {
     : [raw?.sunoPrompt].filter(Boolean);
   // Tempo cohérent avec la fiche : V1 strictement dans la plage, V2/V3 avec ±10 BPM de marge (variations voulues).
   const bpmRange = parseBpmRange(dna?.bpmRange);
-  const styles = rawStyles.map((t, i) => alignBpm(t, bpmRange, i === 0 ? 0 : 10).text);
+  // Négations sorties du Style (vers l'Exclude), puis démarrage direct si demandé.
+  const styleNegatives: string[] = [];
+  const styles = rawStyles.map((t, i) => {
+    const moved = moveStyleNegations(alignBpm(t, bpmRange, i === 0 ? 0 : 10).text);
+    styleNegatives.push(...moved.negatives);
+    return advanced.coldOpen !== false ? addColdOpen(moved.style) : moved.style;
+  });
+  const exclude = cleanExclude(raw?.negativePrompt || '', styles, [
+    ...styleNegatives,
+    ...(advanced.coldOpen !== false ? COLD_OPEN.exclude : []),
+  ]);
   const sections: Section[] = (raw?.structuredLyrics || [])
-    .map((v: any, i: number) => ({ id: v.id || `s${i}`, type: String(v.type || 'verse'), text: String(v.text || '').trim() }))
+    .map((v: any, i: number) => {
+      const type = String(v.type || 'verse');
+      return { id: v.id || `s${i}`, type, text: stripLeadingSectionTag(type, String(v.text || '').trim()) };
+    })
     .filter((v: Section) => v.text.length > 0);
 
   if (styles.length === 0 || sections.length === 0) {
@@ -122,7 +136,7 @@ export async function generateSong(input: GenerateInput): Promise<SongResult> {
     theme,
     title: raw?.songTitle || 'Sans titre',
     styles,
-    exclude: raw?.negativePrompt || '',
+    exclude,
     sections,
     settings: { weirdness, styleInfluence, variety: SUNO_V6_RECOMMENDED.variety, bpm: dna?.bpmRange, key: dna?.key },
     fidelity: toFidelity(raw?.fidelity || raw?._diagnostics?.fidelity),
@@ -135,7 +149,7 @@ function toFidelity(f: any): SongResult['fidelity'] {
 
 /** Paroles au format du champ Lyrics de Suno. */
 export function lyricsToText(sections: Section[]): string {
-  return sections.map(s => `[${capitalize(s.type)}]\n${s.text}`).join('\n\n');
+  return sections.map(s => `[${capitalize(s.type)}]\n${stripLeadingSectionTag(s.type, s.text)}`).join('\n\n');
 }
 
 function capitalize(t: string) {

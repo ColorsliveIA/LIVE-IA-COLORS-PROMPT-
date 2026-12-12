@@ -174,6 +174,10 @@ export default function AppV6() {
                 <span className="v6-label">À exclure en plus</span>
                 <input value={advanced.extraExclude} onChange={e => setAdvanced({ ...advanced, extraExclude: e.target.value })} placeholder="Ex. autotune, choir" />
               </label>
+              <label className="v6-check">
+                <input type="checkbox" checked={advanced.coldOpen} onChange={e => setAdvanced({ ...advanced, coldOpen: e.target.checked })} />
+                Démarrage direct (voix dès la 1ʳᵉ mesure, pas d'intro longue)
+              </label>
             </div>
           </details>
 

@@ -679,6 +679,39 @@ export function stripNamesFromLyrics(text: string, names: string[]): string {
     .replace(/[ \t]+$/gm, '');
 }
 
+/**
+ * Retire des paroles le vocabulaire de prompt que le modèle recopie depuis le Style
+ * (vu dans des chansons réelles : « (Yeah, X style, wallah) », « 130 BPM dans la tête », « baritone qui perce »).
+ * Ne touche pas aux lignes de balises [ … ].
+ */
+export function stripPromptJargon(text: string, knownNames: string[] = KNOWN_ARTIST_NAMES): string {
+  if (!text) return text;
+  const names = knownNames
+    .filter(n => n && n.length >= 3 && !COMMON_WORD_NAMES.has(n.toUpperCase()))
+    .map(n => n.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s.-]*'));
+  const known = names.length ? new RegExp(`(?:\\b(?:style|façon|à la)\\s+(?:${names.join('|')})|(?:${names.join('|')})[\\s-]*style)(?=$|[^\\p{L}\\p{N}])`, 'giu') : null;
+  const clean = (line: string) => {
+    if (/^\s*\[[^\]]*\]\s*$/.test(line)) return line;
+    let out = line;
+    if (known) out = out.replace(known, ' ');
+    out = out
+      // « Nom style » dans un ad-lib (…) : nom inconnu des fiches, mais forme sans ambiguïté entre parenthèses
+      .replace(/\([^)]*\)/g, m => m.replace(/(^|[^\p{L}\p{N}])(?:\p{Lu}[\p{L}\p{N}'’.-]*\s+){1,3}style(?=$|[^\p{L}\p{N}])/gu, '$1'))
+      .replace(/\b\d{2,3}\s*BPM\b|\bBPM\b/gi, ' ')
+      .replace(/(^|[^\p{L}])(?:baritone|baryton|ad-?libs?)(?=$|[^\p{L}])/giu, '$1');
+    if (out === line) return line;
+    return out
+      .replace(/\(\s*[,;]?\s*/g, '(').replace(/\s*[,;]?\s*\)/g, ')')
+      .replace(/\(\s*\)/g, '')
+      .replace(/([,;:])\s*([,;:])+/g, '$1')
+      .replace(/^(\s*)[,;:]\s*/, '$1')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/ +([,.!?)])/g, '$1')
+      .replace(/[ \t]+$/, '');
+  };
+  return text.split('\n').map(clean).join('\n');
+}
+
 export interface NameGuardResult { found: string[]; }
 
 /**
@@ -699,7 +732,7 @@ export function enforceNoArtistNames(out: any, refNames: string[]): NameGuardRes
   const lyr = (v: any) => {
     if (typeof v !== 'string') return v;
     findArtistNames(v, lyricNames).forEach(n => found.add(n));
-    return stripCraftLabels(stripNamesFromLyrics(v, lyricNames));
+    return stripCraftLabels(stripNamesFromLyrics(stripPromptJargon(v, [...KNOWN_ARTIST_NAMES, ...lyricNames]), lyricNames));
   };
   if (!out || typeof out !== 'object') return { found: [] };
   for (const k of ['sunoPrompt', 'negativePrompt', 'weirdnessGuidance']) if (k in out) out[k] = style(out[k]);

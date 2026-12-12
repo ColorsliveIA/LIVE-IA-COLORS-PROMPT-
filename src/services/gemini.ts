@@ -193,6 +193,7 @@ ${vocalDeliveryRule}
 ${vocoderRule}
 ★ ANTI-GENERIC: BANNED "Trap" or "Pop" alone. Use precise sonic textures.
 ★ ZERO COMMERCIAL: NEVER cite real artist names, brands, labels, album/track titles — not in the lyrics, not in the title, not in ad-libs. The reference artist's name must NEVER appear in the lyrics.
+★ NO PROMPT WORDS IN LYRICS: never sing production vocabulary from the style prompt (BPM, baritone, ad-libs, "X style", 808 settings, mix terms). Ad-libs are sounds or short words, never descriptions.
 ★ V5.5 METATAGS: [Vocal Style:],[Vocal Effect:],[Mood:],[Energy:],[Texture:],[Instrument:] on SEPARATE lines BEFORE each section. CAPS=shouted, (text)=backing, ~word~=melisma.
 ★ FRENCH PHONETICS: Open vowels (-é,-a,-ou,-i,-o). Avoid -ance,-ence,-ment,-tion. Write contractions as heard.
 ★ JSON only. No markdown.
