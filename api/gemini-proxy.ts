@@ -1,7 +1,7 @@
 import { VercelRequest, VercelResponse } from "@vercel/node";
 import { GoogleGenAI } from "@google/genai";
 import { createRateLimiter } from "../shared/rate-limit.js";
-import { GEMINI_CHAIN, GEMINI_LEGACY_ALIASES, GEMINI_PRIMARY } from "../shared/models.js";
+import { GEMINI_CHAIN, GEMINI_LEGACY_ALIASES, getGeminiChain } from "../shared/models.js";
 
 function getApiKeys(): string[] {
   const keys: string[] = [];
@@ -132,8 +132,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // Anciens noms → modèle principal ; puis chaîne de repli à partir du modèle demandé
-    const primaryModel = GEMINI_LEGACY_ALIASES.includes(model) ? GEMINI_PRIMARY : model;
-    const modelsToTry = [primaryModel, ...GEMINI_CHAIN.filter(m => m !== primaryModel)];
+    // La chaîne serveur (surchargeable via GEMINI_MODELS) fait foi ; le modèle demandé passe en tête s'il en fait partie.
+    const chain = getGeminiChain(process.env.GEMINI_MODELS);
+    const requested = GEMINI_LEGACY_ALIASES.includes(model) ? chain[0] : model;
+    const modelsToTry = chain.includes(requested) ? [requested, ...chain.filter(m => m !== requested)] : chain;
+    const tried: string[] = [];
     let lastError: any = null;
 
     for (let keyAttempt = 0; keyAttempt < apiKeys.length; keyAttempt++) {
@@ -162,12 +165,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             console.warn(`Key #${keyIndex + 1} hit rate limit/invalid on ${currentModel}, rotating...`);
             break;
           }
-          // 404 (model not found) or 503 (unavailable) → try next model in chain
-          if ((is404Error(e) || is503Error(e)) && currentModel !== modelsToTry[modelsToTry.length - 1]) {
-            console.warn(`Model ${currentModel} unavailable (404/503), falling back to next model...`);
-            continue;
-          }
-          break;
+          // Toute autre erreur (404, 400 modèle inconnu, 5xx, timeout…) → modèle suivant de la chaîne
+          tried.push(`${currentModel}: ${String(e?.message || getErrorStatus(e)).slice(0, 120)}`);
+          console.warn(`Model ${currentModel} failed (${getErrorStatus(e)}), trying next model...`);
+          continue;
         }
       }
 
@@ -177,8 +178,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     console.error("Gemini API error (all attempts exhausted):", lastError?.message || lastError);
     let statusCode = 500;
-    let message = lastError?.message || "Gemini API request failed";
-    if (is429Error(lastError)) { statusCode = 429; message = `Rate limit on all ${apiKeys.length} key(s). Please wait.`; }
+    let message = `Gemini : tous les modèles ont échoué. ${tried.join(" | ") || lastError?.message || ""}`.trim();
+    if (isKeyInvalidError(lastError)) { statusCode = 401; message = `Clé API Gemini refusée par Google (${apiKeys.length} clé(s) essayée(s)). Crée une nouvelle clé sur Google AI Studio et remplace GEMINI_API_KEY dans les variables Vercel, puis redéploie.`; }
+    else if (is429Error(lastError)) { statusCode = 429; message = `Rate limit on all ${apiKeys.length} key(s). Please wait.`; }
     else if (is503Error(lastError)) { statusCode = 503; message = "Gemini API temporarily unavailable. Retry."; }
     return res.status(statusCode).json({ error: message });
 
