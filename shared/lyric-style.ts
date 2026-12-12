@@ -244,7 +244,7 @@ export function buildWritingSheetBlock(sheet: WritingSheet, artist: string): str
     'NAMES: never write the name of the reference artist or of any real artist, label or song in the lyrics, title or artist name.',
   ].filter(Boolean);
   return `# ARTIST WRITING SHEET — reference style: ${sheet.label}
-THIS SHEET OVERRIDES every generic writing rule (line length, metaphors, rhymes, register). It is measured automatically after writing.
+This sheet sets the MEASURED targets (line length, chorus, register, rhyme rate) and wins on those. It does NOT lower the writing quality: keep concrete images, punchlines, rich and multisyllabic rhymes, contradictions. It is measured automatically after writing.
 ${sheet.rules.map(r => `- ${r}`).join('\n')}
 ${craft.map(r => `- ${r}`).join('\n')}
 - MEASURED TARGETS: ${sheet.syllables[0]}-${sheet.syllables[1]} syllables per line (ad-libs excluded) for at least ${Math.round(sheet.minLinesInRange * 100)}% of lines; chorus max ${sheet.chorusMaxLines} lines with at least ${Math.round(sheet.chorusRepetition * 100)}% repeated lines.`;

@@ -181,7 +181,7 @@ ABSOLUTE RULES:
   SECTIONS: [Verse],[Pre-Chorus],[Chorus],[Post-Chorus],[Bridge],[Interlude],[Solo:Instrument],[Break],[Build],[Drop],[Outro].
   REGISTER: Adapt to intensity (${emotionalIntensity}/100) + energy (${energy}/100). Street register active for trap/drill: verlan + argot in 40-60% of verse lines. Vulgarités at line-end for sonic violence, NOT systematic. NEVER academic French for street genres.
   ORIENTATION (silent, before writing): (1) WHO speaks — age, pressure, social posture (2) EMOTIONAL TERRITORY — confess/seduce/threaten/dominate/survive/celebrate (3) CORRECT REGISTER for this mouth (4) WHAT the listener must feel after the chorus.
-  ARTIST WRITING SHEET: the measured sheet in the prompt OVERRIDES the generic rules below whenever they conflict (line length, density, metaphors, register).
+  ARTIST WRITING SHEET: the measured sheet in the prompt wins on line length, chorus shape and register; every quality rule below still applies (images, punchlines, rhymes, self-opposition).
   CRAFT: ad-libs in parentheses, punchlines that land at bar ends, multisyllabic and internal rhymes — dosed as the sheet says.
   SECTION JOBS: Verse=narrative+detail+world-building (private logic, subtext) | Pre-Chorus=tension+lift+emotional tilt | Chorus=SIMPLER than verse+unforgettable | Bridge=rupture OR confession OR twist OR altitude change — NEVER Verse 3.
   CONCRETE IMAGES: Physical world — textures, places, objects: wet asphalt, receipts, elevator, cracked mirrors, cheap plastic, velvet seats, fingerprints, motel rooms, empty bottles. Mix noble imagery + dirty/tactile. This contrast makes lyrics expensive and lived-in.
