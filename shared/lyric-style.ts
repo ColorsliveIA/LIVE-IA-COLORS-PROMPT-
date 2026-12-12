@@ -226,6 +226,37 @@ export function getWritingSheet(artist: string, genreHint = ''): WritingSheet {
 
 const RAP_SHEETS: SheetId[] = ['melodic-street', 'street-rap', 'drill', 'lyrical-rap'];
 
+/**
+ * Techniques d'écriture rap (francophone), synthèse de sources pédagogiques et d'analyse du flow :
+ * superprof.fr/blog/ecriture-texte-rappeur, emastered.com/fr/blog/rap-rhyme-schemes,
+ * mtosmt.org (Adams, « On the Metrical Techniques of Flow in Rap Music »).
+ * Dosage par fiche : voir RAP_CRAFT_DOSAGE.
+ */
+const RAP_CRAFT_CORE = [
+  'RHYME SCHEMES: vary them inside a verse — rimes suivies AABB for punch, croisées ABAB for storytelling, embrassées ABBA to frame a twist; a 4-bar monorime run (AAAA, same sound held) to build tension before the hook; at most 1 deliberately unrhymed bar per 8 (AAXA) to land a meaning.',
+  'RICH RHYMES: no poor rhyme on a single vowel when a richer one exists — aim for 2-3 shared phonemes (vowel + consonant, "courir / couvrir"). MULTISYLLABIC: echo the last 2-4 syllables across bars ("j\'ai pas d\'regrets / j\'ai pas d\'reflet"), and chain the same multi over 2-4 bars.',
+  'INTERNAL RHYMES: 1-2 rhymes inside the bar, not only at the end; move their position from bar to bar (start, middle, before the end) so the flow is not predictable; occasionally run a phrase over the bar line (enjambement).',
+  'SOUND TEXTURE: assonance (same vowel repeated over 2-3 bars) and alliteration — hard consonants k/t/p/d for aggression, s/ch/z for menace or sensuality — at least once per verse.',
+  'PUNCHLINES: formula = idea + unexpected image + short wording. Types: double meaning / paronomasia ("détracteur / d\'être acteur"), antithesis or chiasmus, brutal comparison, cold general truth. Place them at the end of bars 4, 8, 12, 16; the strongest one closes the verse.',
+  'FIGURES: one extended metaphor (métaphore filée) over 2-4 bars per verse, anaphora (same opening words on consecutive bars) to build up, hyperbole for egotrip, litotes and oxymoron for coldness. Never a cliché image.',
+  'VERSE ARCHITECTURE (12-16 bars): open with a strong line or a concrete scene, set the situation, develop with precise details (places, objects, gestures, numbers), turn (contradiction, flashback or confession), close on the best punchline.',
+  'LEXICAL RICHNESS: no content word repeated inside a verse (except a deliberate anaphora), precise verbs over "être/avoir/faire", real places and slang of the artist\'s world; zero filler line.',
+];
+
+const RAP_CRAFT_DOSAGE: Partial<Record<SheetId, string>> = {
+  'lyrical-rap': 'DOSAGE: maximum density — multisyllabic rhymes on most bars, 2 internal rhymes per bar, at least 4 punchlines and 1 extended metaphor per verse, wordplay and references.',
+  'street-rap': 'DOSAGE: punch first — AABB and monorime runs, rich end rhymes on every pair, 1 internal rhyme per bar, at least 3 punchlines per verse, raw concrete images.',
+  'drill': 'DOSAGE: short percussive bars — monorime runs and AABB, hard-consonant alliteration, internal rhyme on short bars, cold punchlines every 4 bars, chant hook; no long metaphors.',
+  'melodic-street': 'DOSAGE: singable — rich rhymes on open vowels (é, a, i, o, ou), ABAB/AABB, anaphora in hooks, 1 internal rhyme every 2 bars, 2-3 punchlines per verse with emotional double meaning.',
+};
+
+export function buildRapCraftBlock(sheet: WritingSheet): string {
+  if (!RAP_SHEETS.includes(sheet.id)) return '';
+  return `# RAP WRITING CRAFT (French rap techniques)
+${RAP_CRAFT_CORE.map(r => `- ${r}`).join('\n')}
+- ${RAP_CRAFT_DOSAGE[sheet.id] || ''}`;
+}
+
 /** Bloc de consignes à injecter dans le prompt de paroles. */
 export function buildWritingSheetBlock(sheet: WritingSheet, artist: string): string {
   const rap = RAP_SHEETS.includes(sheet.id);
@@ -247,7 +278,7 @@ export function buildWritingSheetBlock(sheet: WritingSheet, artist: string): str
 This sheet sets the MEASURED targets (line length, chorus, register, rhyme rate) and wins on those. It does NOT lower the writing quality: keep concrete images, punchlines, rich and multisyllabic rhymes, contradictions. It is measured automatically after writing.
 ${sheet.rules.map(r => `- ${r}`).join('\n')}
 ${craft.map(r => `- ${r}`).join('\n')}
-- MEASURED TARGETS: ${sheet.syllables[0]}-${sheet.syllables[1]} syllables per line (ad-libs excluded) for at least ${Math.round(sheet.minLinesInRange * 100)}% of lines; chorus max ${sheet.chorusMaxLines} lines with at least ${Math.round(sheet.chorusRepetition * 100)}% repeated lines.`;
+- MEASURED TARGETS: ${sheet.syllables[0]}-${sheet.syllables[1]} syllables per line (ad-libs excluded) for at least ${Math.round(sheet.minLinesInRange * 100)}% of lines; chorus max ${sheet.chorusMaxLines} lines with at least ${Math.round(sheet.chorusRepetition * 100)}% repeated lines.${RAP_SHEETS.includes(sheet.id) ? `\n\n${buildRapCraftBlock(sheet)}` : ''}`;
 }
 
 // ── Mesures ──────────────────────────────────────────────────────────────
