@@ -10,6 +10,7 @@ import copy from 'copy-to-clipboard';
 import { MUSIC_GENRES, MUSIC_MOODS, MUSIC_LANGUAGES, MUSIC_ARTISTS, MUSIC_COMMERCIALITY, MUSIC_VOICE_TYPES, MUSIC_TIMBRES, MUSIC_SINGING_STYLES, MUSIC_VOCAL_PRESENCE, MUSIC_EMOTION_LEVELS, MUSIC_PRODUCTION_STYLES, MUSIC_VOCAL_TECHNIQUES, MUSIC_VOCAL_TEXTURES, MUSIC_VOCAL_INTERPRETATIONS, MUSIC_FLOW_TAGS, MUSIC_WRITING_TAGS, MUSIC_DRUM_BASS_TAGS, MUSIC_MELODY_TAGS, MUSIC_ATMOSPHERE_TAGS, MUSIC_MIX_TAGS, MUSIC_STRUCTURE_TAGS } from '../constants';
 import DiagnosticsPanel, { GenerationDiagnostics } from './DiagnosticsPanel';
 import { HARMONIC_PRESETS, applyHarmonicPreset } from '../services/harmonic-profiles';
+import { stripAdvancedMetatags, SUNO_V6_RECOMMENDED } from '../../shared/suno-v6';
 
 interface MusicStudioProps {
   state: SessionState;
@@ -45,6 +46,13 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
   const [scannedIdentityArtist, setScannedIdentityArtist] = useState<string | null>(null);
   const [preScanState, setPreScanState] = useState<Partial<MusicState> | null>(null);
   const [copiedText, setCopiedText] = useState<string | null>(null);
+  // Suno v6 : métatags avancés v5.5 retirés à la copie par défaut (effet non documenté en v6)
+  const [keepAdvancedTags, setKeepAdvancedTags] = useState<boolean>(() => {
+    try { return localStorage.getItem('suno.keepAdvancedTags') === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('suno.keepAdvancedTags', keepAdvancedTags ? '1' : '0'); } catch { /* stockage indisponible */ }
+  }, [keepAdvancedTags]);
   const [activeTab, setActiveTab] = useState<'composition' | 'vocals' | 'performance'>('composition');
   const [loadingProgress, setLoadingProgress] = useState(0);
   const [loadingMessage, setLoadingMessage] = useState('');
@@ -587,8 +595,10 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
 
   const copyToClipboard = (text: string, type: string = 'text') => {
     if (!text) return;
+    const isLyrics = type === 'lyrics' || type.startsWith('verse-') || type.startsWith('history-lyrics-');
+    const output = isLyrics && !keepAdvancedTags ? stripAdvancedMetatags(text) : text;
     try {
-      copy(text);
+      copy(output);
       setCopiedText(type);
       showToast('Copié dans le presse-papiers', 'success');
       setTimeout(() => setCopiedText(null), 2000);
@@ -1720,7 +1730,7 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
 
                 {/* Vocal Technique Select */}
                 <div className="relative">
-                  <label className="font-mono text-[9px] text-white/30 uppercase tracking-widest mb-2.5 block ml-1">Vocal Technique (V5.2)</label>
+                  <label className="font-mono text-[9px] text-white/30 uppercase tracking-widest mb-2.5 block ml-1">Vocal Technique</label>
                   <button 
                     onClick={() => setShowVocalTechniqueSelect(!showVocalTechniqueSelect)}
                     className="w-full bg-black/40 border border-accent/10 rounded-xl px-4 py-3 flex items-center justify-between group hover:border-accent/40 transition-all shadow-inner"
@@ -1924,7 +1934,7 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
                     <div>
                       <div className="flex justify-between items-center mb-3">
                         <label className="font-mono text-[9px] text-white/30 uppercase tracking-widest flex items-center gap-2 ml-1">
-                          <Sparkles size={12} className="text-accent" /> Weirdness (V5.2)
+                          <Sparkles size={12} className="text-accent" /> Weirdness
                         </label>
                         <span className="font-mono text-[10px] text-accent font-bold bg-accent/10 px-2 py-0.5 rounded-full">{state.music.weirdness}%</span>
                       </div>
@@ -2341,7 +2351,7 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
             </div>
           </motion.div>
 
-          {/* Module: Suno V5 Prompt */}
+          {/* Module: Suno v6 Prompt */}
           <motion.div 
             whileHover={{ scale: 1.002 }}
             className="hardware-card shadow-2xl relative group"
@@ -2358,7 +2368,7 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
                   <FileText size={14} className="text-accent" />
                 </div>
                 <div>
-                  <h3 className="font-bebas text-lg tracking-widest text-white">SUNO V5 PROMPT</h3>
+                  <h3 className="font-bebas text-lg tracking-widest text-white">SUNO V6 PROMPT</h3>
                   <p className="editorial-heading">Optimized Style Direction</p>
                 </div>
               </div>
@@ -2372,7 +2382,7 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
                   <RefreshCw size={14} className={state.music.isGenerating ? 'animate-spin' : ''} />
                 </button>
                 <div className="px-2 py-1 bg-accent/10 rounded-lg border border-accent/20">
-                  <span className="font-mono text-[8px] text-accent font-bold tracking-widest uppercase">V5.2 Evolution</span>
+                  <span className="font-mono text-[8px] text-accent font-bold tracking-widest uppercase">Suno v6</span>
                 </div>
               </div>
             </div>
@@ -2460,7 +2470,7 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
               <div className="mt-4 flex flex-col gap-3">
                 <div className="flex items-center gap-2 ml-1">
                   <AlertCircle size={12} className="text-red-500/80" />
-                  <span className="font-mono text-[9px] text-red-500/80 uppercase tracking-widest font-bold">Prompt à exclure (Negative Prompt)</span>
+                  <span className="font-mono text-[9px] text-red-500/80 uppercase tracking-widest font-bold">Exclude (Advanced Options)</span>
                 </div>
                 <div className="relative group/negative">
                   <div className="bg-red-950/20 border border-red-500/20 rounded-xl p-4 font-mono text-[10px] text-red-200/60 leading-relaxed shadow-inner hover:border-red-500/40 transition-all">
@@ -2486,7 +2496,7 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
                     <Sliders size={12} className="text-accent/80" />
                     <span className="font-mono text-[9px] text-accent/80 uppercase tracking-widest font-bold">Sonic DNA — Auto-applied · {state.music.inspiredBy}</span>
                   </div>
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-5 gap-2">
                     <div className="bg-accent/5 border border-accent/15 rounded-xl p-3 text-center">
                       <span className="font-mono text-[7px] text-accent/70 block mb-1 uppercase tracking-wider">Weirdness</span>
                       <span className="font-mono text-lg text-white/90 font-bold">{dnaSettings.weirdness}</span>
@@ -2496,6 +2506,10 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
                       <span className="font-mono text-[7px] text-accent/70 block mb-1 uppercase tracking-wider">Style Infl.</span>
                       <span className="font-mono text-lg text-white/90 font-bold">{dnaSettings.styleInfluence}</span>
                       <span className="font-mono text-[8px] text-white/25 ml-0.5">%</span>
+                    </div>
+                    <div className="bg-accent/5 border border-accent/15 rounded-xl p-3 text-center" title="Suno v6 : Variety à 0 = le style n'est pas réécrit par Suno">
+                      <span className="font-mono text-[7px] text-accent/70 block mb-1 uppercase tracking-wider">Variety</span>
+                      <span className="font-mono text-lg text-white/90 font-bold">{SUNO_V6_RECOMMENDED.variety}</span>
                     </div>
                     <div className="bg-white/[0.02] border border-accent/10 rounded-xl p-3 text-center">
                       <span className="font-mono text-[7px] text-white/30 block mb-1 uppercase tracking-wider">BPM</span>
@@ -2519,7 +2533,7 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
                 <div className="p-1 rounded bg-accent/10 border border-accent/20">
                   <HelpCircle size={10} className="text-accent" />
                 </div>
-                <span className="font-mono text-[9px] text-white/30 uppercase tracking-widest font-bold">Suno V5.2 Workflow Guide</span>
+                <span className="font-mono text-[9px] text-white/30 uppercase tracking-widest font-bold">Suno v6 Workflow Guide</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="p-3 bg-white/[0.02] border border-accent/10 rounded-xl">
@@ -2528,11 +2542,11 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
                 </div>
                 <div className="p-3 bg-white/[0.02] border border-accent/10 rounded-xl">
                   <span className="font-mono text-[8px] text-accent block mb-1">STEP 2</span>
-                  <p className="font-mono text-[9px] text-white/40 leading-relaxed">Copiez le <span className="text-white/60">Negative Prompt</span> dans "Exclude Styles" (Custom Mode).</p>
+                  <p className="font-mono text-[9px] text-white/40 leading-relaxed">Copiez le <span className="text-white/60">Exclude</span> dans le champ "Exclude" (Advanced Options). Réglez <span className="text-white/60">Variety à {SUNO_V6_RECOMMENDED.variety}</span> pour que Suno garde le style tel quel.</p>
                 </div>
                 <div className="p-3 bg-white/[0.02] border border-accent/10 rounded-xl">
                   <span className="font-mono text-[8px] text-accent block mb-1">STEP 3</span>
-                  <p className="font-mono text-[9px] text-white/40 leading-relaxed">Copiez les <span className="text-white/60">Lyrics</span>. Les balises [ ] et ( ) sont déjà optimisées.</p>
+                  <p className="font-mono text-[9px] text-white/40 leading-relaxed">Copiez les <span className="text-white/60">Lyrics</span>. {keepAdvancedTags ? 'Les métatags avancés v5.5 sont inclus (effet non garanti en v6).' : 'Les métatags avancés v5.5 sont retirés à la copie ; la structure [Verse], [Chorus]… est conservée.'}</p>
                 </div>
               </div>
             </div>
@@ -2577,6 +2591,15 @@ export const MusicStudio: React.FC<MusicStudioProps> = ({ state, setState, onMen
                     <RefreshCw size={14} />
                   )}
                   {state.music.isGenerating ? 'GENERATING...' : aiProvider === 'grok' ? 'GROK REMIX' : 'REMIX & REFINE'}
+                </button>
+                <button
+                  onClick={() => setKeepAdvancedTags(v => !v)}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl border transition-all font-mono text-[9px] uppercase tracking-widest ${keepAdvancedTags ? 'bg-accent/10 border-accent/30 text-accent' : 'bg-white/5 border-white/10 text-white/40 hover:text-white/70'}`}
+                  title="Suno v6 n'a pas documenté les métatags avancés v5.5 ([Vocal Style:], [Mood:]…). Désactivé = retirés à la copie."
+                  aria-pressed={keepAdvancedTags}
+                >
+                  <Layers size={12} />
+                  {keepAdvancedTags ? 'Métatags v5.5 : inclus' : 'Métatags v5.5 : retirés'}
                 </button>
                 {state.music.lyrics && (
                   <button 

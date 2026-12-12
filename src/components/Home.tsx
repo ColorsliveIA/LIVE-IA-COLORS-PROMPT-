@@ -135,7 +135,7 @@ export const Home: React.FC<HomeProps> = ({ onSelect }) => {
               <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
               System Online
             </div>
-            <div>V5.5 Engine Ready</div>
+            <div>Suno v6 Ready</div>
             <div>Aura Studio 2026</div>
           </div>
 

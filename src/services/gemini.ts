@@ -162,14 +162,14 @@ export async function generateMusicContext(
     ? `★ AUTOTUNE: Essential creative tool per "${inspiredBy}"'s signature.`
     : `★ NO SYSTEMATIC SINGING: If artist is lyricist/technician, FORBIDDEN melodic autotune. Flow = dry, articulate, pure rap.`;
 
-  const systemInstruction = `You are a world-class Suno AI V5.5 prompt engineer and multilingual lyricist.
+  const systemInstruction = `You are a world-class Suno AI v6 prompt engineer and multilingual lyricist.
 
 ABSOLUTE RULES:
 ★ sunoPrompt and sunoPrompts[] MUST ALWAYS be in ENGLISH. NEVER French, Arabic, or other.
 ★ STYLE PROMPT: 500-600 chars. 10 DIMENSIONS: [STYLE]+[BPM+Key]+[GRAIN]+[SPACE]+[INSTRUMENTS]+[VOCAL TEXTURE]+[DYNAMIC]+[MIX]+[CULTURAL]+[ERA]. Texture > Genre naming.
 ★ LYRICS — WRITING QUALITY ENGINE:
   STRUCTURE: Full structure required. [ ] section tags, ( ) ad-libs, ~word~=melisma, CAPS=shouted.
-  V5.5 SECTIONS: [Verse],[Pre-Chorus],[Chorus],[Post-Chorus],[Bridge],[Interlude],[Solo:Instrument],[Break],[Build],[Drop],[Outro].
+  SECTIONS: [Verse],[Pre-Chorus],[Chorus],[Post-Chorus],[Bridge],[Interlude],[Solo:Instrument],[Break],[Build],[Drop],[Outro].
   REGISTER: Adapt to intensity (${emotionalIntensity}/100) + energy (${energy}/100). Street register active for trap/drill: verlan + argot in 40-60% of verse lines. Vulgarités at line-end for sonic violence, NOT systematic. NEVER academic French for street genres.
   ORIENTATION (silent, before writing): (1) WHO speaks — age, pressure, social posture (2) EMOTIONAL TERRITORY — confess/seduce/threaten/dominate/survive/celebrate (3) CORRECT REGISTER for this mouth (4) WHAT the listener must feel after the chorus.
   SECTION JOBS: Verse=narrative+detail+world-building (private logic, subtext) | Pre-Chorus=tension+lift+emotional tilt | Chorus=SIMPLER than verse+unforgettable | Bridge=rupture OR confession OR twist OR altitude change — NEVER Verse 3.
@@ -548,7 +548,7 @@ export async function rerollVerse(context: any, verse: Verse) {
     ? 'Pre-Chorus = tension, lift, emotional tilt — opens the chest before the chorus hits'
     : 'Verse = narrative, detail, world-building, private logic, subtext';
 
-  const prompt = `Expert Suno V5.5 lyrics rewriter. Rewrite this section with higher quality.
+  const prompt = `Expert Suno v6 lyrics rewriter. Rewrite this section with higher quality.
 
 ARTIST: ${context.inspiredBy} | GENRE: ${context.genre} | MOOD: ${context.mood} | LANGUAGE: ${context.language || 'French'}
 SECTION TYPE: ${verse.type}
@@ -574,7 +574,7 @@ Return ONLY the rewritten section with metatags. No explanations. No markdown.`;
     const response = await callGeminiResilient({
       model: FAST_MODEL,
       contents: prompt,
-      config: { systemInstruction: "Elite Suno V5.5 lyrics rewriter. Return only the rewritten section with V5.5 metatags. No markdown, no explanation, no preamble." }
+      config: { systemInstruction: "Elite Suno v6 lyrics rewriter. Return only the rewritten section with V5.5 metatags. No markdown, no explanation, no preamble." }
     });
     return response.text || verse.text;
   });
