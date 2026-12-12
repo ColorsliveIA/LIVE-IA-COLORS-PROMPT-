@@ -239,7 +239,8 @@ export function buildWritingSheetBlock(sheet: WritingSheet, artist: string): str
     rap
       ? 'PUNCHLINES: at least 1 punchline every 4 bars: a line that lands a twist, a double meaning, a brutal comparison or a cold fact at the end of the bar. Quotable, never a cliché.'
       : 'HOOK LINES: each section ends on a line that lands (a twist, a confession, a simple truth), never on filler.',
-    'LABELS: never write craft labels in the lyrics ("Punchline:", "Hook:", "Rime:"…): the punchline IS the line itself.',
+    'CHORUS & BRIDGE: the chorus is a 2-4 line hook (a main line + an answer or variation), repeated — never one single line repeated. The bridge brings 2-4 NEW lines (rupture, confession or twist), never a copy of the chorus.',
+    'LABELS: never write craft words in the lyrics ("punchline", "hook", "rime", "ad-lib"), neither as a label nor inside a line: the punchline IS the line itself.',
     'NAMES: never write the name of the reference artist or of any real artist, label or song in the lyrics, title or artist name.',
   ].filter(Boolean);
   return `# ARTIST WRITING SHEET — reference style: ${sheet.label}
@@ -431,9 +432,11 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
   const choruses = sections.filter(s => CHORUS_RE.test(s.tag));
   let chorusRep: number | null = null;
   let chorusMax = 0;
+  let chorusUnique = 0;
   if (choruses.length) {
     const ref = choruses.reduce((a, b) => (b.lines.length > a.lines.length ? b : a));
     chorusMax = ref.lines.length;
+    chorusUnique = new Set(ref.lines.map(norm)).size;
     const counts = new Map<string, number>();
     ref.lines.forEach(l => counts.set(norm(l), (counts.get(norm(l)) || 0) + 1));
     const repeated = ref.lines.filter(l => (counts.get(norm(l)) || 0) > 1 || hasInLineRepetition(l)).length;
@@ -517,7 +520,25 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
   if (sheet.minRhymeRate > 0 && rhymeRate < sheet.minRhymeRate) issues.push(`Only ${Math.round(rhymeRate * 100)}% of verse lines rhyme with a neighbour (target ≥${Math.round(sheet.minRhymeRate * 100)}%): rework line endings so they rhyme.`);
   if (sheet.minMultiRate > 0 && multiRate < sheet.minMultiRate) issues.push(`Only ${Math.round(multiRate * 100)}% multisyllabic rhymes (target ≥${Math.round(sheet.minMultiRate * 100)}%): match the last 2-3 vowel sounds of paired lines.`);
 
-  const finalScore = issues.length && score >= 100 ? 99 : score;
+  // Refrain d'une seule ligne répétée : monotone.
+  const monotoneChorus = chorusRep !== null && sheet.id !== 'club' && chorusMax >= 3 && chorusUnique < 2;
+  if (monotoneChorus) issues.push(`The chorus is a single line repeated ${chorusMax} times: write a 2-4 line hook (main line + answer/variation), then repeat it.`);
+  // Étiquettes d'écriture recopiées dans le texte (« punchline », « hook »…).
+  const craftLeaks = all.filter(l => /\b(punch ?lines?|multisyllabi\w*|ad-?libs?)\b/i.test(l));
+  if (craftLeaks.length) issues.push(`Craft words written inside the lyrics (${craftLeaks.slice(0, 2).map(l => `"${l}"`).join(', ')}): a punchline is a line that lands, never the word "punchline". Rewrite those lines.`);
+  // Bridge identique au refrain : pas de rupture.
+  const bridge = sections.find(x => /bridge|pont/i.test(x.tag));
+  const chorusSet = new Set(choruses.flatMap(c => c.lines.map(norm)));
+  if (bridge && bridge.lines.length && bridge.lines.every(l => chorusSet.has(norm(l)))) issues.push('The bridge only repeats the chorus: write a real bridge (rupture, confession or twist), 2-4 new lines.');
+
+  // Écart majeur = réécriture obligatoire, même si la moyenne pondérée est correcte.
+  const majorGap = monotoneChorus || craftLeaks.length > 0
+    || (sheet.minRhymeRate > 0 && rhymeRate < sheet.minRhymeRate * 0.85)
+    || (sheet.minMultiRate > 0 && multiRate < sheet.minMultiRate * 0.5)
+    || (streetRate !== null && streetRate < sheet.minStreetRate * 0.5)
+    || literaryPer100 > sheet.maxLiteraryPer100 * 2;
+  const capped = majorGap ? Math.min(score, FIDELITY_REWRITE_THRESHOLD - 1) : score;
+  const finalScore = issues.length && capped >= 100 ? 99 : capped;
 
   const summaryFr = [
     `Fidélité ${finalScore}/100 (${sheet.label})`,
