@@ -5,6 +5,9 @@
  * 60+ international artists with full engine mapping.
  */
 
+import { foldName, nameMatches } from '../../shared/artist-match';
+import { ADDED_SONIC_DNA } from './artist-additions';
+
 export interface SonicDNA {
   artist: string;
   // ── STYLE CORE ──
@@ -72,7 +75,7 @@ export interface SonicDNA {
   harmonicProfileId?: string;
 }
 
-const SONIC_DNA_MAP: Record<string, SonicDNA> = {
+const BASE_SONIC_DNA_MAP: Record<string, SonicDNA> = {
   // French Artists
 
   'JUL': {
@@ -2024,6 +2027,9 @@ const SONIC_DNA_MAP: Record<string, SonicDNA> = {
   }
 };
 
+/** Carte complète : profils d'origine + artistes ajoutés en V6 (axe 3). */
+const SONIC_DNA_MAP: Record<string, SonicDNA> = { ...BASE_SONIC_DNA_MAP, ...ADDED_SONIC_DNA };
+
 // ── SPRINT 3 — CORPUS CURSORS MAP (27 artistes) ──
 // Mapping centralisé D11–D18 + harmonicProfileId pour le corpus.
 // Source de vérité unique : édité ici au lieu de modifier 17 blocs DNA.
@@ -2192,20 +2198,20 @@ export function overrideCursorsOnDNA(dna: SonicDNA, overrides: Partial<CursorOve
 export function getArtistSonicDNA(inspiredBy: string): SonicDNA | null {
   if (!inspiredBy || inspiredBy === 'none') return null;
 
-  const upper = inspiredBy.toUpperCase().trim();
+  const upper = foldName(inspiredBy);
 
   let resolved: SonicDNA | null = null;
 
-  const exactKey = Object.keys(SONIC_DNA_MAP).find(k => k.toUpperCase() === upper);
+  const exactKey = Object.keys(SONIC_DNA_MAP).find(k => foldName(k) === upper);
   if (exactKey) {
     resolved = SONIC_DNA_MAP[exactKey];
   } else {
     const candidates: { key: string; score: number }[] = [];
     for (const key of Object.keys(SONIC_DNA_MAP)) {
       if (key === 'DEFAULT') continue;
-      const keyUpper = key.toUpperCase();
+      const keyUpper = foldName(key);
       if (upper.length < 4 && keyUpper.length < 4) continue;
-      if (upper.includes(keyUpper) || keyUpper.includes(upper)) {
+      if (nameMatches(upper, keyUpper) || nameMatches(keyUpper, upper)) {
         const shorter = Math.min(upper.length, keyUpper.length);
         const longer = Math.max(upper.length, keyUpper.length);
         const ratio = shorter / longer;

@@ -1,3 +1,4 @@
+import { foldName, nameMatches } from './artist-match.js';
 /**
  * Fidélité d'écriture — fiches mesurables par artiste + contrôle automatique des paroles.
  *
@@ -153,7 +154,7 @@ export const WRITING_SHEETS: Record<SheetId, WritingSheet> = {
 /** Rattachement artiste → fiche. Clé = nom en majuscules (sous-chaîne du nom saisi). */
 const ARTIST_SHEET: Array<[string, SheetId]> = [
   // R&B direct
-  ['JOSSMAN', 'rnb-direct'], ['DADJU', 'rnb-direct'], ['TAYC', 'rnb-direct'], ['ZAHO', 'rnb-direct'],
+  ['JOSSMAN', 'rnb-direct'], ["L'ALGERINO", 'rai'], ['VACRA', 'melodic-street'], ['DADJU', 'rnb-direct'], ['TAYC', 'rnb-direct'], ['ZAHO', 'rnb-direct'],
   ['MONSIEUR NOV', 'rnb-direct'], ['JOÉ DWÈT FILÉ', 'rnb-direct'], ['JOE DWET FILE', 'rnb-direct'],
   ['JUSTIN BIEBER', 'rnb-direct'], ['VACRA', 'rnb-direct'],
   // Soul intimiste
@@ -209,15 +210,10 @@ const GENRE_HINTS: Array<[RegExp, SheetId]> = [
   [/pop|afro|reggaeton|latin|dancehall/i, 'pop-hook'],
 ];
 
-function wordMatch(haystack: string, needle: string): boolean {
-  const esc = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(^|[^A-Z0-9À-Ü])${esc}($|[^A-Z0-9À-Ü])`).test(haystack);
-}
-
 export function getWritingSheet(artist: string, genreHint = ''): WritingSheet {
-  const upper = (artist || '').toUpperCase();
+  const upper = foldName(artist || '');
   if (upper && upper !== 'NONE') {
-    for (const [key, id] of ARTIST_SHEET) if (wordMatch(upper, key)) return WRITING_SHEETS[id];
+    for (const [key, id] of ARTIST_SHEET) if (nameMatches(upper, key)) return WRITING_SHEETS[id];
   }
   const hint = `${artist || ''} ${genreHint || ''}`;
   for (const [re, id] of GENRE_HINTS) if (re.test(hint)) return WRITING_SHEETS[id];
