@@ -1,5 +1,6 @@
 import { VercelRequest, VercelResponse } from "@vercel/node";
 import { getGrokChain } from "../shared/models.js";
+import { fetchGrok } from "../shared/grok-fetch.js";
 import { createRateLimiter } from "../shared/rate-limit.js";
 
 // ── Rate Limiting (par IP + plafond global, voir shared/rate-limit.ts) ──
@@ -155,14 +156,7 @@ async function callGrokAPI(apiKey: string, systemPrompt: string, userPrompt: str
 
       console.log(`Grok: trying model=${model}, jsonMode=${jsonMode}`);
 
-      const response = await fetch("https://api.x.ai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`
-        },
-        body: JSON.stringify(body)
-      });
+      const response = await fetchGrok(apiKey, body);
 
       if (response.ok) {
         const data = await response.json();
