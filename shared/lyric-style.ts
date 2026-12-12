@@ -1,4 +1,4 @@
-import { foldName, nameMatches } from './artist-match';
+import { foldName, nameMatches } from './artist-match.js';
 /**
  * Fidélité d'écriture — fiches mesurables par artiste + contrôle automatique des paroles.
  *
