@@ -93,6 +93,7 @@ html, body { margin: 0; background: var(--ink); }
 .v6-advanced summary { cursor: pointer; font-weight: 600; color: var(--muted); }
 .v6-advanced[open] summary { color: var(--text); margin-bottom: 1rem; }
 .v6-advanced > .v6-field + .v6-field { margin-top: 1rem; }
+.v6-advanced > .v6-check { margin-top: 1rem; }
 .v6-slider-label { display: flex; justify-content: space-between; }
 .v6-slider-label output { color: var(--muted); font-variant-numeric: tabular-nums; }
 .v6 input[type='range'] { accent-color: var(--accent); width: 100%; }
