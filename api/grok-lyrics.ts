@@ -113,11 +113,6 @@ ${buildArtistBlock(artistDNA)}
 
 ${buildWritingSheetBlock(sheet, artist)}
 
-## MÉTHODE RIMES D'ABORD (obligatoire)
-Juste après chaque balise de couplet, de pre-chorus, de refrain ou de bridge, écris UNE ligne de plan qui commence par #RIMES, avec les paires de fins de vers prévues et leur son commun, par exemple :
-#RIMES: béton armé / compte bloqué (-on-é) · les mains sales / la fin du mois (-a) · …
-Choisis des paires riches ou multisyllabiques (2 sons communs ou plus), puis écris les vers pour qu'ils finissent EXACTEMENT sur ces mots. Cette ligne est retirée automatiquement avant l'affichage.
-
 ## FORMAT DE SORTIE — PAROLES BALISÉES (PAS de JSON)
 [Intro] 2-4 lignes · [Verse 1] 8-16 lignes · [Pre-Chorus] 2-4 lignes · [Chorus] 4-8 lignes · [Verse 2] 8-16 lignes · [Chorus] · [Bridge] 2-4 lignes nouvelles · [Outro] 2-4 lignes
 
@@ -127,11 +122,6 @@ RÈGLES :
 - ZÉRO ligne vide entre les vers d'une même section
 - JAMAIS de vrais noms d'artistes/marques dans les paroles, JAMAIS le nom de l'artiste de référence
 - En cas de conflit, la FICHE D'ÉCRITURE ci-dessus fixe la longueur des lignes, le registre et le refrain ; les règles anti-IA fixent la qualité (punchlines, rimes riches et multisyllabiques, images concrètes)`;
-}
-
-/** Retire le plan de rimes que le modèle écrit avant chaque section (lignes « #RIMES … »). */
-function stripRhymePlan(text: string): string {
-  return (text || '').split(/\r?\n/).filter(l => !/^\s*#\s*RIMES?\b/i.test(l)).join('\n');
 }
 
 // ── LYRICS ONLY system prompt ──
@@ -361,7 +351,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       let structuredLyrics: any[] = [];
       const lyricsModel = lyricsResult?.model || styleModel;
       if (lyricsResult?.text) {
-        let rawLyrics = stripRhymePlan(lyricsResult.text).trim();
+        let rawLyrics = lyricsResult.text.trim();
         console.log(`Grok PASS2 raw lyrics (len=${rawLyrics.length}), first 500:`, rawLyrics.slice(0, 500));
 
         // ATTEMPT 1: If the response is actually JSON (Grok might ignore our "no JSON" instruction)
@@ -464,7 +454,7 @@ ${sectionsToText(structuredLyrics)}
 
 Réécris les paroles COMPLÈTES corrigées (mêmes balises, même thème, même langue). Commence DIRECTEMENT par la première balise [ ].`;
           const fix = await callGrokAPI(apiKey, buildLyricsCreativePrompt(artistDNA, sheet, artist || ''), fixUser, false);
-          const fixedSections = parseBracketedLyrics(stripRhymePlan(cleanGrokResponse(fix.text || '')));
+          const fixedSections = parseBracketedLyrics(cleanGrokResponse(fix.text || ''));
           if (fixedSections.length >= Math.max(2, Math.ceil(structuredLyrics.length * 0.6))) {
             const after = analyzeLyrics(sectionsToText(fixedSections), sheet);
             console.log(`Grok PASS3 fidelity ${fidelity.score} -> ${after.score}`);
@@ -481,7 +471,7 @@ Réécris les paroles COMPLÈTES corrigées (mêmes balises, même thème, même
 
       // ── Assemble final response ──
       const finalModel = lyricsModel || styleModel;
-      const rawLyricsText = rewritten ? sectionsToText(structuredLyrics) : stripRhymePlan(lyricsResult?.text || '').trim();
+      const rawLyricsText = rewritten ? sectionsToText(structuredLyrics) : (lyricsResult?.text?.trim() || '');
       const response: any = {
         artistName: styleParsed.artistName || artist || 'Artiste',
         songTitle: styleParsed.songTitle || styleParsed.title || 'Untitled',
