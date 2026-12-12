@@ -60,7 +60,7 @@ async function callGrok(apiKey: string, systemPrompt: string, userPrompt: string
       const status = response.status;
       if (status === 403) throw new Error("403 Forbidden — Pas de crédits API xAI.");
       if (status === 429) throw new Error("429 Rate limit — Trop de requêtes.");
-      if (status === 404 || status === 400) continue;
+      if (status === 404 || status === 400 || status === 422 || status >= 500) continue;
       throw new Error(`Grok API error: ${status}`);
     } catch (err: any) {
       if (err.message?.includes('403') || err.message?.includes('429')) throw err;

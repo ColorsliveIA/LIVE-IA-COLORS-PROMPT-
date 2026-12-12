@@ -12,22 +12,25 @@
  */
 
 export const GEMINI_PRIMARY = "gemini-3.8-flash";
-export const GEMINI_FALLBACKS = ["gemini-3.6-flash", "gemini-3.5-flash-lite"] as const;
+export const GEMINI_FALLBACKS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.5-flash-lite"] as const;
+/** Ordre d'essai côté serveur. Surchargeable via la variable Vercel GEMINI_MODELS (liste séparée par des virgules). */
 export const GEMINI_CHAIN: readonly string[] = [GEMINI_PRIMARY, ...GEMINI_FALLBACKS];
+
+export function getGeminiChain(envValue?: string): string[] {
+  const fromEnv = (envValue || "").split(",").map(s => s.trim()).filter(Boolean);
+  return fromEnv.length > 0 ? fromEnv : [...GEMINI_CHAIN];
+}
 
 /** Anciens noms encore envoyés par d'anciens clients en cache : redirigés vers le modèle principal. */
 export const GEMINI_LEGACY_ALIASES: readonly string[] = [
   "gemini-2.0-flash",
   "gemini-2.0-flash-lite",
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
   "gemini-2.5-pro",
   "gemini-2.5-flash-preview-05-20",
-  "gemini-3-flash-preview",
 ];
 
 /** Ordre d'essai par défaut. Surchargeable sans toucher au code via la variable Vercel GROK_MODELS (liste séparée par des virgules). */
-export const GROK_DEFAULT_CHAIN: readonly string[] = ["grok-4.7", "grok-4.3"];
+export const GROK_DEFAULT_CHAIN: readonly string[] = ["grok-4.3", "grok-4.7"];
 
 export function getGrokChain(envValue?: string): string[] {
   const fromEnv = (envValue || "").split(",").map(s => s.trim()).filter(Boolean);

@@ -196,7 +196,7 @@ async function callGrokAPI(apiKey: string, systemPrompt: string, userPrompt: str
 
       if (status === 403) throw new Error(`403 Forbidden — Pas de crédits API xAI.`);
       if (status === 429) throw new Error(`429 Rate limit — Trop de requêtes.`);
-      if (status === 404 || status === 400 || status === 422) continue; // try next model
+      if (status === 404 || status === 400 || status === 422 || status >= 500) continue; // modèle suivant
       throw new Error(`Grok API error: ${status}`);
 
     } catch (err: any) {
