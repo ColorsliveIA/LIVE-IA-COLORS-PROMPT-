@@ -493,6 +493,7 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
 
   // Rimes dans les couplets : chaque ligne comparée à ses voisines (±1, ±2) de la même section.
   let rhymed = 0, multi = 0, verseCount = 0;
+  const unrhymed: string[] = [];
   for (const s of sections.filter(x => !CHORUS_RE.test(x.tag))) {
     const keys = s.lines.map(l => endVowels(l, lang));
     keys.forEach((k, i) => {
@@ -500,6 +501,7 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
       let best = 0;
       for (const j of [i - 2, i - 1, i + 1, i + 2]) if (j >= 0 && j < keys.length) best = Math.max(best, rhymeDepth(k, keys[j]));
       if (best >= 1) rhymed++;
+      else if (unrhymed.length < 6) unrhymed.push(s.lines[i]);
       if (best >= 2) multi++;
     });
   }
@@ -548,7 +550,7 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
 
   if (sheet.minAdlibsPerSection > 0 && adlibsPerSection < sheet.minAdlibsPerSection) issues.push(`Only ${adlibsPerSection.toFixed(1)} ad-lib(s) per section (target ≥${sheet.minAdlibsPerSection}): add ad-libs in parentheses at line ends, in the artist's manner.`);
   if (sheet.minAdlibsPerSection > 0 && adlibPerLine > 0.7) issues.push(`Ad-libs on ${Math.round(adlibPerLine * 100)}% of lines: it sounds mechanical. Keep at most 1 ad-lib every 2 lines, varied, only where the voice breathes.`);
-  if (sheet.minRhymeRate > 0 && rhymeRate < sheet.minRhymeRate) issues.push(`Only ${Math.round(rhymeRate * 100)}% of verse lines rhyme with a neighbour (target ≥${Math.round(sheet.minRhymeRate * 100)}%): rework line endings so they rhyme.`);
+  if (sheet.minRhymeRate > 0 && rhymeRate < sheet.minRhymeRate) issues.push(`Only ${Math.round(rhymeRate * 100)}% of verse lines rhyme with a neighbour (target ≥${Math.round(sheet.minRhymeRate * 100)}%): rework line endings so they rhyme. Lines with no rhyme partner: ${unrhymed.slice(0, 6).map(l => `"${l}"`).join(' / ')}. Rewrite them (and their neighbour) as rhymed pairs with 2+ shared sounds, keeping the meaning.`);
   if (sheet.minMultiRate > 0 && multiRate < sheet.minMultiRate) issues.push(`Only ${Math.round(multiRate * 100)}% multisyllabic rhymes (target ≥${Math.round(sheet.minMultiRate * 100)}%): match the last 2-3 vowel sounds of paired lines.`);
 
   // Refrain d'une seule ligne répétée : monotone.
