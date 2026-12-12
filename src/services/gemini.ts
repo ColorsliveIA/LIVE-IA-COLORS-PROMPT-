@@ -5,6 +5,13 @@ import { buildBanlistBlock, lintForGimmickLeaks, stripGlobalBanlist, buildLeakFi
 import { buildHarmonicBlock, validateHarmonicCoherence, buildHarmonicFixInstruction, mutateVariantWithinProfile } from './harmonic-profiles';
 import { buildCursorsBlock } from './cursors-block';
 import { GEMINI_PRIMARY, GEMINI_FALLBACKS } from '../../shared/models';
+import {
+  getWritingSheet, buildWritingSheetBlock, analyzeLyrics, sectionsToText, buildFidelityFixInstruction,
+  enforceNoArtistNames, findArtistNames, FIDELITY_REWRITE_THRESHOLD, FidelityReport,
+} from '../../shared/lyric-style';
+
+/** Au-delà de ce délai (ms) depuis le début de la génération, plus de passe de correction : le client abandonne à 110 s. */
+const CORRECTION_TIME_BUDGET_MS = 55_000;
 
 const Type = {
   OBJECT: "OBJECT",
@@ -153,6 +160,8 @@ export async function generateMusicContext(
   const genreNegativePrompt = getGenreSpecificNegativePrompt(genre, inspiredBy);
   const combinedNegativePrompt = [artistExcludeStyles || genreNegativePrompt, customNegativePrompt].filter(Boolean).join(', ');
   const melodicArtist = isArtistMelodic(inspiredBy);
+  const writingSheet = getWritingSheet(inspiredBy, genre);
+  const refNames = [inspiredBy, secondaryInspiredBy].filter(n => n && n !== 'none');
 
   const vocalDeliveryRule = melodicArtist
     ? `★ VOCAL: "${inspiredBy}" is MELODIC. Singing + autotune IS the signature. FORBIDDEN to force dry technical rap.`
@@ -172,6 +181,8 @@ ABSOLUTE RULES:
   SECTIONS: [Verse],[Pre-Chorus],[Chorus],[Post-Chorus],[Bridge],[Interlude],[Solo:Instrument],[Break],[Build],[Drop],[Outro].
   REGISTER: Adapt to intensity (${emotionalIntensity}/100) + energy (${energy}/100). Street register active for trap/drill: verlan + argot in 40-60% of verse lines. Vulgarités at line-end for sonic violence, NOT systematic. NEVER academic French for street genres.
   ORIENTATION (silent, before writing): (1) WHO speaks — age, pressure, social posture (2) EMOTIONAL TERRITORY — confess/seduce/threaten/dominate/survive/celebrate (3) CORRECT REGISTER for this mouth (4) WHAT the listener must feel after the chorus.
+  ARTIST WRITING SHEET: the measured sheet in the prompt wins on line length, chorus shape and register; every quality rule below still applies (images, punchlines, rhymes, self-opposition).
+  CRAFT: ad-libs in parentheses, punchlines that land at bar ends, multisyllabic and internal rhymes — dosed as the sheet says.
   SECTION JOBS: Verse=narrative+detail+world-building (private logic, subtext) | Pre-Chorus=tension+lift+emotional tilt | Chorus=SIMPLER than verse+unforgettable | Bridge=rupture OR confession OR twist OR altitude change — NEVER Verse 3.
   CONCRETE IMAGES: Physical world — textures, places, objects: wet asphalt, receipts, elevator, cracked mirrors, cheap plastic, velvet seats, fingerprints, motel rooms, empty bottles. Mix noble imagery + dirty/tactile. This contrast makes lyrics expensive and lived-in.
   HOOK RULES: Short enough to memorize instantly. Open vowels. Internal bounce. ONE core emotional idea. Sounds inevitable after first listen. FORBIDDEN: too wordy, explains instead of hits, interchangeable with other songs.
@@ -181,7 +192,7 @@ ABSOLUTE RULES:
 ${vocalDeliveryRule}
 ${vocoderRule}
 ★ ANTI-GENERIC: BANNED "Trap" or "Pop" alone. Use precise sonic textures.
-★ ZERO COMMERCIAL: NEVER cite real artist names, brands, labels, album/track titles.
+★ ZERO COMMERCIAL: NEVER cite real artist names, brands, labels, album/track titles — not in the lyrics, not in the title, not in ad-libs. The reference artist's name must NEVER appear in the lyrics.
 ★ V5.5 METATAGS: [Vocal Style:],[Vocal Effect:],[Mood:],[Energy:],[Texture:],[Instrument:] on SEPARATE lines BEFORE each section. CAPS=shouted, (text)=backing, ~word~=melisma.
 ★ FRENCH PHONETICS: Open vowels (-é,-a,-ou,-i,-o). Avoid -ance,-ence,-ment,-tion. Write contractions as heard.
 ★ JSON only. No markdown.
@@ -237,6 +248,7 @@ V5.5 METATAGS:
   const prompt = `${modeInfo}
 
 ${artistSpecifics}
+${mode !== 'style' ? buildWritingSheetBlock(writingSheet, inspiredBy) : ''}
 ${sonicDNABlock}
 ${buildHarmonicBlock(sonicDNA?.harmonicProfileId, inspiredBy)}
 ${buildCursorsBlock(sonicDNA)}
@@ -317,6 +329,7 @@ Respond ONLY in JSON (no backticks).`;
   const useFullSchema = mode === 'all' || mode === 'lyrics';
 
   return withRetry(async () => {
+    const t0 = Date.now();
     const response = await callGeminiResilient({
       model: HEAVY_MODEL,
       contents: prompt,
@@ -376,16 +389,34 @@ Respond ONLY in JSON (no backticks).`;
     let lastRawJson = response.text || '';
     const MAX_HEALING_PASSES = 2;
 
+    // Fidélité d'écriture mesurée (fiche de l'artiste) + noms d'artistes dans les paroles.
+    const lyricsText = (p: any) => (Array.isArray(p.structuredLyrics) && p.structuredLyrics.length > 0)
+      ? sectionsToText(p.structuredLyrics) : (p.lyrics || '');
+    const measure = (p: any): FidelityReport | null => (useFullSchema && lyricsText(p).trim()) ? analyzeLyrics(lyricsText(p), writingSheet) : null;
+    let fidelity = measure(parsed);
+    const fidelityBefore = fidelity?.score ?? null;
+    let fidelityPasses = 0;
+    const nameLeaks = (p: any) => findArtistNames(lyricsText(p) + '\n' + (p.songTitle || ''), refNames);
+
     while (healingPasses < MAX_HEALING_PASSES) {
+      if (Date.now() - t0 > CORRECTION_TIME_BUDGET_MS) {
+        console.warn('[GUARDRAIL] time budget reached, skipping further correction passes');
+        break;
+      }
       const artistLeaks = gimmickLeaks.filter(l => l.artist !== 'GLOBAL');
       const needsLeakFix = artistLeaks.length > 0;
       const needsHarmonicFix = harmonicViolations.length > 0;
-      if (!needsLeakFix && !needsHarmonicFix) break;
+      const needsFidelityFix = !!fidelity && fidelity.score < FIDELITY_REWRITE_THRESHOLD && fidelityPasses < 1;
+      const leakedNames = useFullSchema ? nameLeaks(parsed) : [];
+      if (!needsLeakFix && !needsHarmonicFix && !needsFidelityFix && leakedNames.length === 0) break;
+      const previous = { lyrics: parsed.lyrics, structuredLyrics: parsed.structuredLyrics, score: fidelity?.score ?? 0 };
 
       try {
         healingPasses += 1;
         const fixParts: string[] = [];
         if (needsLeakFix) fixParts.push(buildLeakFixInstruction(artistLeaks));
+        if (needsFidelityFix && fidelity) { fixParts.push(buildFidelityFixInstruction(fidelity, writingSheet, inspiredBy)); fidelityPasses += 1; }
+        if (leakedNames.length) fixParts.push(`[NAME LEAK] The lyrics or title contain the artist name(s): ${leakedNames.join(', ')}. Remove every occurrence and rewrite the affected lines naturally (no artist names at all).`);
         if (needsHarmonicFix) {
           fixParts.push(buildHarmonicFixInstruction(
             harmonicViolations,
@@ -417,6 +448,15 @@ Respond ONLY in JSON (no backticks).`;
           parsed.structuredLyrics = fixed.structuredLyrics;
         }
         if (fixed.sunoPrompt) parsed.sunoPrompt = fixed.sunoPrompt;
+        if (fixed.songTitle) parsed.songTitle = fixed.songTitle;
+        // On garde la meilleure version mesurée : une correction qui dégrade la fidélité est annulée.
+        const after = measure(parsed);
+        if (fidelity && after && after.score < previous.score && !needsLeakFix && leakedNames.length === 0) {
+          parsed.lyrics = previous.lyrics;
+          parsed.structuredLyrics = previous.structuredLyrics;
+        } else if (after) {
+          fidelity = after;
+        }
         lyricsCorpus = collectLyrics(parsed);
         gimmickLeaks = lintForGimmickLeaks(lyricsCorpus, inspiredBy, secondaryInspiredBy);
         harmonicViolations = validateHarmonicCoherence(
@@ -474,11 +514,28 @@ Respond ONLY in JSON (no backticks).`;
       territorialAnchor: sonicDNA.territorialAnchor,
     } : null;
 
-    return {
+    const result: any = {
       ...parsed,
       sunoPrompts: dedup,
       structuredLyrics: parsed.structuredLyrics || [],
+    };
+    // Garde-fou final : aucun nom d'artiste dans les paroles, le titre ni le style.
+    const nameGuard = enforceNoArtistNames(result, refNames);
+    if (nameGuard.found.length) console.warn('[GUARDRAIL] artist names removed:', nameGuard.found.join(', '));
+    const finalFidelity = useFullSchema ? measure(result) : null;
+
+    return {
+      ...result,
       _diagnostics: {
+        fidelity: finalFidelity ? {
+          score: finalFidelity.score,
+          before: fidelityBefore,
+          rewritten: fidelityPasses > 0,
+          sheet: finalFidelity.sheet,
+          summary: finalFidelity.summaryFr,
+          issues: finalFidelity.issues,
+        } : null,
+        artistNamesRemoved: nameGuard.found,
         gimmickLeaks: finalLeaks,
         harmonicViolations,
         globalStripCount,

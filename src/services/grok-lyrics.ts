@@ -46,6 +46,8 @@ export interface GrokFullResult {
   };
   model: string;
   provider: 'grok';
+  /** Fidélité d'écriture mesurée côté serveur (shared/lyric-style.ts). */
+  fidelity?: { score: number; before: number | null; rewritten: boolean; sheet: string; summary: string; issues: string[] } | null;
 }
 
 export interface GrokLyricsOnlyResult {
@@ -247,7 +249,8 @@ export async function generateGrokFull(params: GrokGenerationParams): Promise<Gr
     lipSyncExcerpt: data.lipSyncExcerpt || '',
     quality: data.quality || { score: 80, coherence: 80, richness: 80, clarity: 80, hook: 80, precision: 80, message: 'Generated via Grok AI' },
     model: data.model || 'grok',
-    provider: 'grok'
+    provider: 'grok',
+    fidelity: data.fidelity || null,
   };
 }
 
