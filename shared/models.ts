@@ -30,7 +30,7 @@ export const GEMINI_LEGACY_ALIASES: readonly string[] = [
 ];
 
 /** Ordre d'essai par défaut. Surchargeable sans toucher au code via la variable Vercel GROK_MODELS (liste séparée par des virgules). */
-export const GROK_DEFAULT_CHAIN: readonly string[] = ["grok-4.3", "grok-4.7"];
+export const GROK_DEFAULT_CHAIN: readonly string[] = ["grok-4.7", "grok-4.3"];
 
 export function getGrokChain(envValue?: string): string[] {
   const fromEnv = (envValue || "").split(",").map(s => s.trim()).filter(Boolean);
