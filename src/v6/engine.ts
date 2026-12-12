@@ -7,6 +7,7 @@ import { generateGrokFull } from '../services/grok-lyrics';
 import { getArtistSunoSettings } from '../services/sonic-dna';
 import { MUSIC_ARTISTS } from '../constants';
 import { SUNO_V6_RECOMMENDED } from '../../shared/suno-v6';
+import { parseBpmRange, alignBpm } from '../../shared/bpm';
 
 export type Engine = 'gemini' | 'grok';
 
@@ -98,9 +99,12 @@ export async function generateSong(input: GenerateInput): Promise<SongResult> {
     ));
   }
 
-  const styles: string[] = (Array.isArray(raw?.sunoPrompts) && raw.sunoPrompts.filter(Boolean).length > 0)
+  const rawStyles: string[] = (Array.isArray(raw?.sunoPrompts) && raw.sunoPrompts.filter(Boolean).length > 0)
     ? raw.sunoPrompts.filter(Boolean).slice(0, 3)
     : [raw?.sunoPrompt].filter(Boolean);
+  // Tempo cohérent avec la fiche : V1 strictement dans la plage, V2/V3 avec ±10 BPM de marge (variations voulues).
+  const bpmRange = parseBpmRange(dna?.bpmRange);
+  const styles = rawStyles.map((t, i) => alignBpm(t, bpmRange, i === 0 ? 0 : 10).text);
   const sections: Section[] = (raw?.structuredLyrics || [])
     .map((v: any, i: number) => ({ id: v.id || `s${i}`, type: String(v.type || 'verse'), text: String(v.text || '').trim() }))
     .filter((v: Section) => v.text.length > 0);

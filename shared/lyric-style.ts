@@ -226,6 +226,37 @@ export function getWritingSheet(artist: string, genreHint = ''): WritingSheet {
 
 const RAP_SHEETS: SheetId[] = ['melodic-street', 'street-rap', 'drill', 'lyrical-rap'];
 
+/**
+ * Techniques d'écriture rap (francophone), synthèse de sources pédagogiques et d'analyse du flow :
+ * superprof.fr/blog/ecriture-texte-rappeur, emastered.com/fr/blog/rap-rhyme-schemes,
+ * mtosmt.org (Adams, « On the Metrical Techniques of Flow in Rap Music »).
+ * Dosage par fiche : voir RAP_CRAFT_DOSAGE.
+ */
+const RAP_CRAFT_CORE = [
+  'RHYME SCHEMES: vary them inside a verse — rimes suivies AABB for punch, croisées ABAB for storytelling, embrassées ABBA to frame a twist; a 4-bar monorime run (AAAA, same sound held) to build tension before the hook; at most 1 deliberately unrhymed bar per 8 (AAXA) to land a meaning.',
+  'RICH RHYMES: no poor rhyme on a single vowel when a richer one exists — aim for 2-3 shared phonemes (vowel + consonant, "courir / couvrir"). MULTISYLLABIC: echo the last 2-4 syllables across bars ("j\'ai pas d\'regrets / j\'ai pas d\'reflet"), and chain the same multi over 2-4 bars.',
+  'INTERNAL RHYMES: 1-2 rhymes inside the bar, not only at the end; move their position from bar to bar (start, middle, before the end) so the flow is not predictable; occasionally run a phrase over the bar line (enjambement).',
+  'SOUND TEXTURE: assonance (same vowel repeated over 2-3 bars) and alliteration — hard consonants k/t/p/d for aggression, s/ch/z for menace or sensuality — at least once per verse.',
+  'PUNCHLINES: formula = idea + unexpected image + short wording. Types: double meaning / paronomasia ("détracteur / d\'être acteur"), antithesis or chiasmus, brutal comparison, cold general truth. Place them at the end of bars 4, 8, 12, 16; the strongest one closes the verse.',
+  'FIGURES: one extended metaphor (métaphore filée) over 2-4 bars per verse, anaphora (same opening words on consecutive bars) to build up, hyperbole for egotrip, litotes and oxymoron for coldness. Never a cliché image.',
+  'VERSE ARCHITECTURE (12-16 bars): open with a strong line or a concrete scene, set the situation, develop with precise details (places, objects, gestures, numbers), turn (contradiction, flashback or confession), close on the best punchline.',
+  'LEXICAL RICHNESS: no content word repeated inside a verse (except a deliberate anaphora), precise verbs over "être/avoir/faire", real places and slang of the artist\'s world; zero filler line.',
+];
+
+const RAP_CRAFT_DOSAGE: Partial<Record<SheetId, string>> = {
+  'lyrical-rap': 'DOSAGE: maximum density — multisyllabic rhymes on most bars, 2 internal rhymes per bar, at least 4 punchlines and 1 extended metaphor per verse, wordplay and references.',
+  'street-rap': 'DOSAGE: punch first — AABB and monorime runs, rich end rhymes on every pair, 1 internal rhyme per bar, at least 3 punchlines per verse, raw concrete images.',
+  'drill': 'DOSAGE: short percussive bars — monorime runs and AABB, hard-consonant alliteration, internal rhyme on short bars, cold punchlines every 4 bars, chant hook; no long metaphors.',
+  'melodic-street': 'DOSAGE: singable — rich rhymes on open vowels (é, a, i, o, ou), ABAB/AABB, anaphora in hooks, 1 internal rhyme every 2 bars, 2-3 punchlines per verse with emotional double meaning.',
+};
+
+export function buildRapCraftBlock(sheet: WritingSheet): string {
+  if (!RAP_SHEETS.includes(sheet.id)) return '';
+  return `# RAP WRITING CRAFT (French rap techniques)
+${RAP_CRAFT_CORE.map(r => `- ${r}`).join('\n')}
+- ${RAP_CRAFT_DOSAGE[sheet.id] || ''}`;
+}
+
 /** Bloc de consignes à injecter dans le prompt de paroles. */
 export function buildWritingSheetBlock(sheet: WritingSheet, artist: string): string {
   const rap = RAP_SHEETS.includes(sheet.id);
@@ -239,14 +270,15 @@ export function buildWritingSheetBlock(sheet: WritingSheet, artist: string): str
     rap
       ? 'PUNCHLINES: at least 1 punchline every 4 bars: a line that lands a twist, a double meaning, a brutal comparison or a cold fact at the end of the bar. Quotable, never a cliché.'
       : 'HOOK LINES: each section ends on a line that lands (a twist, a confession, a simple truth), never on filler.',
-    'LABELS: never write craft labels in the lyrics ("Punchline:", "Hook:", "Rime:"…): the punchline IS the line itself.',
+    'CHORUS & BRIDGE: the chorus is a 2-4 line hook (a main line + an answer or variation), repeated — never one single line repeated. The bridge brings 2-4 NEW lines (rupture, confession or twist), never a copy of the chorus.',
+    'LABELS: never write craft words in the lyrics ("punchline", "hook", "rime", "ad-lib"), neither as a label nor inside a line: the punchline IS the line itself.',
     'NAMES: never write the name of the reference artist or of any real artist, label or song in the lyrics, title or artist name.',
   ].filter(Boolean);
   return `# ARTIST WRITING SHEET — reference style: ${sheet.label}
-THIS SHEET OVERRIDES every generic writing rule (line length, metaphors, rhymes, register). It is measured automatically after writing.
+This sheet sets the MEASURED targets (line length, chorus, register, rhyme rate) and wins on those. It does NOT lower the writing quality: keep concrete images, punchlines, rich and multisyllabic rhymes, contradictions. It is measured automatically after writing.
 ${sheet.rules.map(r => `- ${r}`).join('\n')}
 ${craft.map(r => `- ${r}`).join('\n')}
-- MEASURED TARGETS: ${sheet.syllables[0]}-${sheet.syllables[1]} syllables per line (ad-libs excluded) for at least ${Math.round(sheet.minLinesInRange * 100)}% of lines; chorus max ${sheet.chorusMaxLines} lines with at least ${Math.round(sheet.chorusRepetition * 100)}% repeated lines.`;
+- MEASURED TARGETS: ${sheet.syllables[0]}-${sheet.syllables[1]} syllables per line (ad-libs excluded) for at least ${Math.round(sheet.minLinesInRange * 100)}% of lines; chorus max ${sheet.chorusMaxLines} lines with at least ${Math.round(sheet.chorusRepetition * 100)}% repeated lines.${RAP_SHEETS.includes(sheet.id) ? `\n\n${buildRapCraftBlock(sheet)}` : ''}`;
 }
 
 // ── Mesures ──────────────────────────────────────────────────────────────
@@ -431,9 +463,11 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
   const choruses = sections.filter(s => CHORUS_RE.test(s.tag));
   let chorusRep: number | null = null;
   let chorusMax = 0;
+  let chorusUnique = 0;
   if (choruses.length) {
     const ref = choruses.reduce((a, b) => (b.lines.length > a.lines.length ? b : a));
     chorusMax = ref.lines.length;
+    chorusUnique = new Set(ref.lines.map(norm)).size;
     const counts = new Map<string, number>();
     ref.lines.forEach(l => counts.set(norm(l), (counts.get(norm(l)) || 0) + 1));
     const repeated = ref.lines.filter(l => (counts.get(norm(l)) || 0) > 1 || hasInLineRepetition(l)).length;
@@ -459,6 +493,7 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
 
   // Rimes dans les couplets : chaque ligne comparée à ses voisines (±1, ±2) de la même section.
   let rhymed = 0, multi = 0, verseCount = 0;
+  const unrhymed: string[] = [];
   for (const s of sections.filter(x => !CHORUS_RE.test(x.tag))) {
     const keys = s.lines.map(l => endVowels(l, lang));
     keys.forEach((k, i) => {
@@ -466,6 +501,7 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
       let best = 0;
       for (const j of [i - 2, i - 1, i + 1, i + 2]) if (j >= 0 && j < keys.length) best = Math.max(best, rhymeDepth(k, keys[j]));
       if (best >= 1) rhymed++;
+      else if (unrhymed.length < 6) unrhymed.push(s.lines[i]);
       if (best >= 2) multi++;
     });
   }
@@ -514,10 +550,28 @@ export function analyzeLyrics(text: string, sheet: WritingSheet): FidelityReport
 
   if (sheet.minAdlibsPerSection > 0 && adlibsPerSection < sheet.minAdlibsPerSection) issues.push(`Only ${adlibsPerSection.toFixed(1)} ad-lib(s) per section (target ≥${sheet.minAdlibsPerSection}): add ad-libs in parentheses at line ends, in the artist's manner.`);
   if (sheet.minAdlibsPerSection > 0 && adlibPerLine > 0.7) issues.push(`Ad-libs on ${Math.round(adlibPerLine * 100)}% of lines: it sounds mechanical. Keep at most 1 ad-lib every 2 lines, varied, only where the voice breathes.`);
-  if (sheet.minRhymeRate > 0 && rhymeRate < sheet.minRhymeRate) issues.push(`Only ${Math.round(rhymeRate * 100)}% of verse lines rhyme with a neighbour (target ≥${Math.round(sheet.minRhymeRate * 100)}%): rework line endings so they rhyme.`);
+  if (sheet.minRhymeRate > 0 && rhymeRate < sheet.minRhymeRate) issues.push(`Only ${Math.round(rhymeRate * 100)}% of verse lines rhyme with a neighbour (target ≥${Math.round(sheet.minRhymeRate * 100)}%): rework line endings so they rhyme. Lines with no rhyme partner: ${unrhymed.slice(0, 6).map(l => `"${l}"`).join(' / ')}. Rewrite them (and their neighbour) as rhymed pairs with 2+ shared sounds, keeping the meaning.`);
   if (sheet.minMultiRate > 0 && multiRate < sheet.minMultiRate) issues.push(`Only ${Math.round(multiRate * 100)}% multisyllabic rhymes (target ≥${Math.round(sheet.minMultiRate * 100)}%): match the last 2-3 vowel sounds of paired lines.`);
 
-  const finalScore = issues.length && score >= 100 ? 99 : score;
+  // Refrain d'une seule ligne répétée : monotone.
+  const monotoneChorus = chorusRep !== null && sheet.id !== 'club' && chorusMax >= 3 && chorusUnique < 2;
+  if (monotoneChorus) issues.push(`The chorus is a single line repeated ${chorusMax} times: write a 2-4 line hook (main line + answer/variation), then repeat it.`);
+  // Étiquettes d'écriture recopiées dans le texte (« punchline », « hook »…).
+  const craftLeaks = all.filter(l => /\b(punch ?lines?|multisyllabi\w*|ad-?libs?)\b/i.test(l));
+  if (craftLeaks.length) issues.push(`Craft words written inside the lyrics (${craftLeaks.slice(0, 2).map(l => `"${l}"`).join(', ')}): a punchline is a line that lands, never the word "punchline". Rewrite those lines.`);
+  // Bridge identique au refrain : pas de rupture.
+  const bridge = sections.find(x => /bridge|pont/i.test(x.tag));
+  const chorusSet = new Set(choruses.flatMap(c => c.lines.map(norm)));
+  if (bridge && bridge.lines.length && bridge.lines.every(l => chorusSet.has(norm(l)))) issues.push('The bridge only repeats the chorus: write a real bridge (rupture, confession or twist), 2-4 new lines.');
+
+  // Écart majeur = réécriture obligatoire, même si la moyenne pondérée est correcte.
+  const majorGap = monotoneChorus || craftLeaks.length > 0
+    || (sheet.minRhymeRate > 0 && rhymeRate < sheet.minRhymeRate * 0.85)
+    || (sheet.minMultiRate > 0 && multiRate < sheet.minMultiRate * 0.5)
+    || (streetRate !== null && streetRate < sheet.minStreetRate * 0.5)
+    || literaryPer100 > sheet.maxLiteraryPer100 * 2;
+  const capped = majorGap ? Math.min(score, FIDELITY_REWRITE_THRESHOLD - 1) : score;
+  const finalScore = issues.length && capped >= 100 ? 99 : capped;
 
   const summaryFr = [
     `Fidélité ${finalScore}/100 (${sheet.label})`,

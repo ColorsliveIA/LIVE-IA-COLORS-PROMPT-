@@ -102,20 +102,26 @@ RÈGLES :
 
 // ── PASS 2: LYRICS (LIGHTWEIGHT prompt — complex prompts cause timeout on grok-3-mini) ──
 function buildLyricsCreativePrompt(artistDNA: any, sheet: WritingSheet, artist: string): string {
-  const artistHint = artistDNA?.artist || artist ? `, dans le style d'écriture de ${artistDNA?.artist || artist}` : '';
-  const dna = artistDNA ? [
-    artistDNA.flowPattern ? `- Flow : ${artistDNA.flowPattern}` : '',
-    artistDNA.verseBehavior ? `- Couplets : ${artistDNA.verseBehavior}` : '',
-    artistDNA.hookStrategy ? `- Refrain : ${artistDNA.hookStrategy}` : '',
-    artistDNA.culturalAnchors ? `- Univers : ${artistDNA.culturalAnchors}` : '',
-    artistDNA.antiPatterns ? `- À éviter : ${artistDNA.antiPatterns}` : '',
-  ].filter(Boolean).join('\n') : '';
-  return `Tu es un ghostwriter professionnel. Écris des paroles${artistHint}, comme si l'artiste les avait écrites lui-même en studio.
-Commence DIRECTEMENT par [Verse 1] ou [Intro]. Pas de JSON, pas d'explication.
-Utilise les balises : [Intro], [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Bridge], [Outro].
-Minimum 8 lignes par couplet. N'écris JAMAIS le nom de l'artiste ni d'un autre artiste réel dans les paroles ou les ad-libs.
-${dna ? `\n## ADN D'ÉCRITURE\n${dna}\n` : ''}
-${buildWritingSheetBlock(sheet, artist)}`;
+  // Prompt complet restauré (retiré le 17/04 à cause des timeouts de grok-3-mini, modèle arrêté depuis).
+  return `Tu es un GHOSTWRITER PROFESSIONNEL. Tu écris des PAROLES DE CHANSON dans le style d'écriture de ${artistDNA?.artist || artist || "l'artiste demandé"}, comme s'il les avait écrites lui-même en studio.
+
+${AUTHENTICITY_DIRECTIVE}
+
+${ANTI_IA_RULES}
+
+${buildArtistBlock(artistDNA)}
+
+${buildWritingSheetBlock(sheet, artist)}
+
+## FORMAT DE SORTIE — PAROLES BALISÉES (PAS de JSON)
+[Intro] 2-4 lignes · [Verse 1] 8-16 lignes · [Pre-Chorus] 2-4 lignes · [Chorus] 4-8 lignes · [Verse 2] 8-16 lignes · [Chorus] · [Bridge] 2-4 lignes nouvelles · [Outro] 2-4 lignes
+
+RÈGLES :
+- Commence DIRECTEMENT par [Intro] ou [Verse 1] — JAMAIS "Voici", JAMAIS d'explication
+- Ad-libs entre parenthèses dans la manière de l'artiste, ~melisma~ pour les notes tenues, MAJUSCULES = cri
+- ZÉRO ligne vide entre les vers d'une même section
+- JAMAIS de vrais noms d'artistes/marques dans les paroles, JAMAIS le nom de l'artiste de référence
+- En cas de conflit, la FICHE D'ÉCRITURE ci-dessus fixe la longueur des lignes, le registre et le refrain ; les règles anti-IA fixent la qualité (punchlines, rimes riches et multisyllabiques, images concrètes)`;
 }
 
 // ── LYRICS ONLY system prompt ──
