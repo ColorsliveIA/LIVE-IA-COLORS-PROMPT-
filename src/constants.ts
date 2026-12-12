@@ -578,6 +578,7 @@ export const MUSIC_ARTISTS = [
   { id: 'dicidens', name: 'DICIDENS', sub: '92-94 / Street Legend / Raw', weirdness: 5, styleInfluence: 100 },
   { id: 'aya-nakamura', name: 'AYA NAKAMURA', sub: 'Afro-Pop / Queen', weirdness: 12, styleInfluence: 85 },
   { id: 'dadju', name: 'DADJU', sub: 'R&B / Romantic', weirdness: 12, styleInfluence: 85 },
+  { id: 'jossman', name: 'JOSSMAN', sub: 'R&B FR / Soul direct', weirdness: 15, styleInfluence: 85 },
   { id: 'angele', name: 'ANGÈLE', sub: 'Pop / Indie', weirdness: 18, styleInfluence: 78 },
   { id: 'lomepal', name: 'LOMEPAL', sub: 'Skate-Rap / Melodic', weirdness: 22, styleInfluence: 75 },
   { id: 'monsieur-nov', name: 'MONSIEUR NOV', sub: 'French R&B / Soul', weirdness: 15, styleInfluence: 82 },

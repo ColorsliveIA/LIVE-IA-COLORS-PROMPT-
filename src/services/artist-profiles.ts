@@ -5,13 +5,17 @@
  * v4.2 — Option B: enriched writing DNA for 6 key FR rap categories
  */
 
+import { nameMatches, sameName } from '../../shared/artist-match';
+import { getArtistSonicDNA, type SonicDNA } from './sonic-dna';
+import { ADDED_PROFILES } from './artist-additions';
+
 export interface ArtistProfile {
   keywords: string[];
   instructions: string;
   isMelodic?: boolean;
 }
 
-export const ARTIST_PROFILES: ArtistProfile[] = [
+const BASE_ARTIST_PROFILES: ArtistProfile[] = [
   {
     keywords: ["JUL"],
     isMelodic: true,
@@ -722,19 +726,54 @@ export const ARTIST_PROFILES: ArtistProfile[] = [
   },
 ];
 
+export const ARTIST_PROFILES: ArtistProfile[] = [...BASE_ARTIST_PROFILES, ...ADDED_PROFILES];
+
+/**
+ * Résolution d'un nom vers UN profil :
+ *  1. profil dont un mot-clé est exactement le nom (accents et apostrophes ignorés) ;
+ *  2. sinon, profil déduit du Sonic DNA si l'artiste y a une fiche exacte
+ *     (évite KALASH CRIMINEL → profil KALASH, DINOS → profil PNL) ;
+ *  3. sinon, mots-clés trouvés comme mots entiers (cas d'une saisie libre « X feat Y »).
+ */
+function resolveProfiles(inspiredBy: string): ArtistProfile[] {
+  if (!inspiredBy || inspiredBy === 'none') return [];
+  const exact = ARTIST_PROFILES.find(p => p.keywords.some(k => sameName(k, inspiredBy)));
+  if (exact) return [exact];
+  const dna = getArtistSonicDNA(inspiredBy);
+  if (dna && dna.artist !== 'DEFAULT' && sameName(dna.artist, inspiredBy)) return [profileFromDNA(dna)];
+  const partial = ARTIST_PROFILES.filter(p => p.keywords.some(k => nameMatches(inspiredBy, k)));
+  if (partial.length) return partial;
+  if (dna && dna.artist !== 'DEFAULT') return [profileFromDNA(dna)];
+  return [];
+}
+
+/** Profil d'instructions construit à partir d'une fiche Sonic DNA (artistes sans profil écrit). */
+function profileFromDNA(dna: SonicDNA): ArtistProfile {
+  const voice = `${dna.vocalDNA} ${dna.flowPattern}`;
+  const melodic = /\b(sung|sings?|singing|melodic|croon\w*|melisma\w*)\b/i.test(voice)
+    && !/no melodic|never sing|pure rap|occasional melodic/i.test(voice);
+  return {
+    keywords: [dna.artist],
+    isMelodic: melodic,
+    instructions: `# ARTIST PROFILE — ${dna.sunoStyleTemplate.split(',').slice(0, 2).join(',').trim().toUpperCase()}:
+- SOUND: ${dna.sunoStyleTemplate}
+- VOCAL: ${dna.vocalDNA}
+- FLOW: ${dna.flowPattern}
+- THEMES: ${dna.culturalAnchors}
+- PRODUCTION: ${dna.productionFingerprint}. BPM ${dna.sunoBpmRange}.
+- STRUCTURE: ${dna.structureDNA || 'Verse-chorus structure.'}${dna.hookType ? ` Hook: ${dna.hookType}.` : ''}
+- RULE: ${dna.antiPatterns}`,
+  };
+}
+
 export function getArtistSpecificInstructions(inspiredBy: string): string {
-  if (!inspiredBy || inspiredBy === 'none') return '';
-  const upper = inspiredBy.toUpperCase();
-  const matches = ARTIST_PROFILES.filter(p => p.keywords.some(k => upper.includes(k)));
+  const matches = resolveProfiles(inspiredBy);
   if (matches.length === 0) return '';
   return matches.map(m => m.instructions).join('\n\n');
 }
 
 export function isArtistMelodic(inspiredBy: string): boolean {
-  if (!inspiredBy || inspiredBy === 'none') return false;
-  const upper = inspiredBy.toUpperCase();
-  const match = ARTIST_PROFILES.find(p => p.keywords.some(k => upper.includes(k)));
-  return match?.isMelodic ?? false;
+  return resolveProfiles(inspiredBy)[0]?.isMelodic ?? false;
 }
 
 export function getRelevantWritingDNA(inspiredBy: string, genre: string): string {
