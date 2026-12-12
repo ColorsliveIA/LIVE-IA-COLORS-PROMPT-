@@ -49,6 +49,8 @@ export interface SongResult {
   exclude: string;
   sections: Section[];
   settings: { weirdness: number | null; styleInfluence: number | null; variety: number; bpm?: string; key?: string };
+  /** Fidélité d'écriture mesurée (0-100) et résumé lisible ; absent sur les anciens historiques. */
+  fidelity?: { score: number; summary: string; rewritten: boolean };
 }
 
 export interface GenerateInput { artist: string; theme: string; language: string; engine: Engine; advanced: Advanced; }
@@ -119,7 +121,12 @@ export async function generateSong(input: GenerateInput): Promise<SongResult> {
     exclude: raw?.negativePrompt || '',
     sections,
     settings: { weirdness, styleInfluence, variety: SUNO_V6_RECOMMENDED.variety, bpm: dna?.bpmRange, key: dna?.key },
+    fidelity: toFidelity(raw?.fidelity || raw?._diagnostics?.fidelity),
   };
+}
+
+function toFidelity(f: any): SongResult['fidelity'] {
+  return f && typeof f.score === 'number' ? { score: f.score, summary: String(f.summary || ''), rewritten: !!f.rewritten } : undefined;
 }
 
 /** Paroles au format du champ Lyrics de Suno. */
