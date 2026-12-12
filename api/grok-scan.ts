@@ -131,7 +131,7 @@ Retourne un JSON avec TOUTES ces clés :
     "energyCurve": "courbe d'énergie typique (ex: slow-build, explosive, constant...)",
     "antiPatterns": "ce que cet artiste ne fait JAMAIS"
   },
-  "sunoStylePrompt": "Prompt de style Suno V5 EN ANGLAIS, 400-600 caractères. 10 dimensions: [STYLE]+[BPM+Key]+[GRAIN]+[SPACE]+[INSTRUMENTS]+[VOCAL TEXTURE]+[DYNAMIC]+[MIX]+[CULTURAL]+[ERA]. Très précis, pas de genres génériques.",
+  "sunoStylePrompt": "Prompt de style Suno v6 EN ANGLAIS, 400-600 caractères. 10 dimensions: [STYLE]+[BPM+Key]+[GRAIN]+[SPACE]+[INSTRUMENTS]+[VOCAL TEXTURE]+[DYNAMIC]+[MIX]+[CULTURAL]+[ERA]. Très précis, pas de genres génériques.",
   "sunoNegativePrompt": "Styles à exclure pour cet artiste, EN ANGLAIS",
   "suggestedBpm": "BPM typique (nombre)",
   "suggestedKey": "tonalité typique (ex: F Minor, Bb Minor...)"

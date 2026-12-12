@@ -72,7 +72,7 @@ ${artistDNA.sunoMetatags ? `- Metatags: Vocal=${artistDNA.sunoMetatags.vocalStyl
 // ── PASS 1: STYLE PROMPT (small JSON — very achievable for Grok mini) ──
 function buildStyleSystemPrompt(artistDNA: any): string {
   return `Tu es un DIRECTEUR ARTISTIQUE et PRODUCTEUR MUSICAL PROFESSIONNEL.
-Tu crées des prompts de style pour Suno AI V5.5 — EN ANGLAIS uniquement.
+Tu crées des prompts de style pour Suno AI v6 — EN ANGLAIS uniquement.
 
 ${buildArtistBlock(artistDNA)}
 
@@ -111,7 +111,7 @@ ${ANTI_IA_RULES}
 
 ${buildArtistBlock(artistDNA)}
 
-## FORMAT : Paroles balisées Suno V5 directement
+## FORMAT : Paroles balisées Suno v6 directement
 - [Intro], [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Bridge], [Outro]
 - (ad-libs) adaptés à l'artiste, ~melisma~, CAPS=cri
 - [Vocal Style: Raspy/Soft/Whisper] pour les changements
@@ -284,7 +284,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ].filter(Boolean).join('\n');
 
       // ── PASS 1: Style prompt (small JSON) ──
-      const styleUserPrompt = `Génère un prompt de style Suno V5.5 pour cette chanson :\n${contextLines}\n\nRéponds UNIQUEMENT en JSON valide.`;
+      const styleUserPrompt = `Génère un prompt de style Suno v6 pour cette chanson :\n${contextLines}\n\nRéponds UNIQUEMENT en JSON valide.`;
 
       // ── PASS 2: Lyrics (raw text, NO JSON) ──
       const lyricsUserPrompt = `Écris les paroles complètes de cette chanson :\n${contextLines}\n\nCommence DIRECTEMENT par [Intro] ou [Verse 1]. Pas de JSON, pas d'explication.`;
