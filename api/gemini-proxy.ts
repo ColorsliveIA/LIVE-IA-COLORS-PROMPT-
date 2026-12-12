@@ -1,5 +1,7 @@
 import { VercelRequest, VercelResponse } from "@vercel/node";
 import { GoogleGenAI } from "@google/genai";
+import { createRateLimiter } from "../shared/rate-limit.js";
+import { GEMINI_CHAIN, GEMINI_LEGACY_ALIASES, GEMINI_PRIMARY } from "../shared/models.js";
 
 function getApiKeys(): string[] {
   const keys: string[] = [];
@@ -30,54 +32,11 @@ function markKeyRateLimited(key: string): void {
   keysCooldown.set(key, Date.now() + KEY_COOLDOWN_MS);
 }
 
-interface RateBucket { count: number; resetAt: number; }
-const ipBuckets = new Map<string, RateBucket>();
-const globalBucket: RateBucket = { count: 0, resetAt: 0 };
-const MAX_PER_IP_PER_MINUTE = 10;
-const MAX_GLOBAL_PER_MINUTE = 60;
+const isRateLimited = createRateLimiter(10, 60);
 const MAX_REQUEST_SIZE_BYTES = 500_000;
 
-function isRateLimited(ip: string): { limited: boolean; retryAfter?: number } {
-  const now = Date.now();
-  if (now > globalBucket.resetAt) { globalBucket.count = 0; globalBucket.resetAt = now + 60_000; }
-  if (globalBucket.count >= MAX_GLOBAL_PER_MINUTE) {
-    return { limited: true, retryAfter: Math.ceil((globalBucket.resetAt - now) / 1000) };
-  }
-  let bucket = ipBuckets.get(ip);
-  if (!bucket || now > bucket.resetAt) { bucket = { count: 0, resetAt: now + 60_000 }; ipBuckets.set(ip, bucket); }
-  if (bucket.count >= MAX_PER_IP_PER_MINUTE) {
-    return { limited: true, retryAfter: Math.ceil((bucket.resetAt - now) / 1000) };
-  }
-  bucket.count++; globalBucket.count++;
-  if (globalBucket.count % 100 === 0) {
-    for (const [key, b] of ipBuckets) { if (now > b.resetAt) ipBuckets.delete(key); }
-  }
-  return { limited: false };
-}
-
-// ── Allowed models — gemini-2.0-flash removed (no longer available) ──
-const ALLOWED_MODELS = new Set([
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-pro",
-  "gemini-2.5-flash-preview-05-20",
-  // Legacy aliases — mapped via MODEL_FALLBACKS
-  "gemini-2.0-flash",
-  "gemini-2.0-flash-lite",
-  "gemini-3-flash-preview",
-]);
-
-// ── Model fallback chain ─────────────────────────────────────────────
-// On 503/404, walk this chain across LIVE alternative models.
-const MODEL_FALLBACKS: Record<string, string[]> = {
-  "gemini-2.5-flash": ["gemini-2.5-flash-lite", "gemini-2.5-pro"],
-  "gemini-2.5-flash-lite": ["gemini-2.5-flash", "gemini-2.5-pro"],
-  "gemini-2.5-pro": ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
-  "gemini-2.5-flash-preview-05-20": ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
-  "gemini-2.0-flash": ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
-  "gemini-2.0-flash-lite": ["gemini-2.5-flash-lite", "gemini-2.5-flash"],
-  "gemini-3-flash-preview": ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
-};
+// ── Modèles : source unique dans shared/models.ts ──
+const ALLOWED_MODELS = new Set<string>([...GEMINI_CHAIN, ...GEMINI_LEGACY_ALIASES]);
 
 const ALLOWED_ORIGINS = [
   "https://live-ia-colors-prompt.vercel.app",
@@ -172,11 +131,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    // For dead/deprecated models, start directly with the fallback
-    const primaryModel = (model === "gemini-2.0-flash" || model === "gemini-2.0-flash-lite")
-      ? "gemini-2.5-flash"
-      : model;
-    const modelsToTry = [primaryModel, ...(MODEL_FALLBACKS[primaryModel] || [])];
+    // Anciens noms → modèle principal ; puis chaîne de repli à partir du modèle demandé
+    const primaryModel = GEMINI_LEGACY_ALIASES.includes(model) ? GEMINI_PRIMARY : model;
+    const modelsToTry = [primaryModel, ...GEMINI_CHAIN.filter(m => m !== primaryModel)];
     let lastError: any = null;
 
     for (let keyAttempt = 0; keyAttempt < apiKeys.length; keyAttempt++) {

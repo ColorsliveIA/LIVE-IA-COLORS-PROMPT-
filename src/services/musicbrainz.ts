@@ -9,7 +9,7 @@ export async function fetchArtistMetadata(artistName: string): Promise<ArtistMet
 
   try {
     // MusicBrainz API requires a descriptive User-Agent
-    const userAgent = 'SunoStudioV5/1.0.0 ( contact: Nawakimporte@gmail.com )';
+    const userAgent = 'SunoPromptStudio/6.0.0';
     
     // Search for the artist
     const query = encodeURIComponent(`artist:"${artistName}"`);
