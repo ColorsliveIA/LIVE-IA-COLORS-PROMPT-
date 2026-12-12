@@ -1,20 +1,9 @@
 import { VercelRequest, VercelResponse } from "@vercel/node";
+import { getGrokChain } from "../shared/models.js";
+import { createRateLimiter } from "../shared/rate-limit.js";
 
-// ── Rate Limiting ──
-interface RateBucket { count: number; resetAt: number; }
-const ipBuckets = new Map<string, RateBucket>();
-const MAX_PER_IP_PER_MINUTE = 12; // 2-pass architecture = 2 Grok calls per user request
-
-function isRateLimited(ip: string): { limited: boolean; retryAfter?: number } {
-  const now = Date.now();
-  let bucket = ipBuckets.get(ip);
-  if (!bucket || now > bucket.resetAt) { bucket = { count: 0, resetAt: now + 60_000 }; ipBuckets.set(ip, bucket); }
-  if (bucket.count >= MAX_PER_IP_PER_MINUTE) {
-    return { limited: true, retryAfter: Math.ceil((bucket.resetAt - now) / 1000) };
-  }
-  bucket.count++;
-  return { limited: false };
-}
+// ── Rate Limiting (par IP + plafond global, voir shared/rate-limit.ts) ──
+const isRateLimited = createRateLimiter(12, 40);
 
 // ── CORS ──
 const ALLOWED_ORIGINS = [
@@ -146,9 +135,7 @@ function cleanGrokResponse(text: string): string {
 
 // ── Grok API call with fallback chain ──
 async function callGrokAPI(apiKey: string, systemPrompt: string, userPrompt: string, jsonMode: boolean): Promise<{ text: string; model: string }> {
-  // grok-3-mini works reliably. grok-3-mini-fast may not be available on all accounts.
-  // Put grok-3-mini FIRST to avoid wasting time on 404s.
-  const models = ["grok-3-mini", "grok-3-mini-fast", "grok-2-1212"];
+  const models = getGrokChain(process.env.GROK_MODELS);
   let lastError: string = "";
 
   for (const model of models) {

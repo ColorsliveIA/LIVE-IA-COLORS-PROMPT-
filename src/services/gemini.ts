@@ -4,6 +4,7 @@ import { getArtistSonicDNA, SonicDNA, overrideCursorsOnDNA, CursorOverrides } fr
 import { buildBanlistBlock, lintForGimmickLeaks, stripGlobalBanlist, buildLeakFixInstruction } from './gimmick-banlist';
 import { buildHarmonicBlock, validateHarmonicCoherence, buildHarmonicFixInstruction, mutateVariantWithinProfile } from './harmonic-profiles';
 import { buildCursorsBlock } from './cursors-block';
+import { GEMINI_PRIMARY, GEMINI_FALLBACKS } from '../../shared/models';
 
 const Type = {
   OBJECT: "OBJECT",
@@ -13,10 +14,10 @@ const Type = {
   BOOLEAN: "BOOLEAN",
 };
 
-// ── Single active model: gemini-2.5-flash (gemini-2.0-flash is dead) ──
-const FAST_MODEL = "gemini-2.5-flash";
-const HEAVY_MODEL = "gemini-2.5-flash";
-const FALLBACK_MODEL = "gemini-2.5-flash-lite";
+// ── Modèles : source unique dans shared/models.ts ──
+const FAST_MODEL = GEMINI_PRIMARY;
+const HEAVY_MODEL = GEMINI_PRIMARY;
+const FALLBACK_MODEL = GEMINI_FALLBACKS[0];
 
 let primaryBrownoutUntil = 0;
 function isPrimaryBrownedOut() { return Date.now() < primaryBrownoutUntil; }
